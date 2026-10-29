@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-10-08T23:56:36.961113+00:00",
-  "updated_date": "20261008",
+  "generated_at": "2026-10-29T05:43:14.130668+00:00",
+  "updated_date": "20260930-20261029",
   "carryover_days": 9,
   "tag_states": {
     "phys-video": {
@@ -29,7 +29,7 @@
       "items": []
     },
     "cad-spatial": {
-      "updated_date": "20261008",
+      "updated_date": "20260930-20261029",
       "carryover_days": 9,
       "items": []
     }

@@ -1,0 +1,581 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-10-29T05:43:14.129473+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 3,
+    "deep_cap": 6,
+    "deep_selected": 3,
+    "quick_candidates": 14,
+    "quick_skim_target": 11,
+    "quick_selected": 11
+  },
+  "deep_dive": [
+    {
+      "id": "2610.15681v1",
+      "source": "arxiv",
+      "title": "Rethinking Human Intent-to-CAD: Parametric CAD Model Generation via Cooperative Multi-Task Alignment and Spatial-Aware Reinforcement Learning",
+      "abstract": "Parametric Computer-Aided-Design (CAD) modeling from human intent remains challenging, particularly during the conceptual design stage, where design goals are expressed through incomplete and unstructured modalities (e.g., hand-drawn sketches and textual descriptions). In this work, we rethink the human intent-to-CAD pipeline and propose a unified method that directly maps multi-level human intents to executable codes, without assuming the prior existence of target CAD models. To support our study, we construct HiCAD, the first large-scale dataset aligning hand-drawn sketches, textual descriptions, and parametric CAD codes. Based on this, we introduce HiCAD, a two-stage framework comprising Cooperative Multi-Task Alignment to bridge the representational gap between heterogeneous inputs, and Spatial-Aware Reinforcement Learning to enforce geometric and topological consistency. Extensive experiments demonstrate that our method significantly outperforms existing baselines across multiple tasks, validating its effectiveness and robustness in transforming heterogeneous human intents into high-fidelity parametric CAD models. Our project page: https://zqwlearning.github.io/HiCAD.",
+      "authors": [
+        "Qingwang Zhang",
+        "Jiahao Li",
+        "Xiangdong Zhou"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.AI"
+      ],
+      "published": "2026-10-11T15:05:49+00:00",
+      "link": "https://arxiv.org/pdf/2610.15681v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "generating parametric CAD models from hand-drawn sketches and text intent",
+      "llm_evidence_cn": "由手绘草图与文本意图生成参数化CAD模型",
+      "llm_evidence": "由手绘草图与文本意图生成参数化CAD模型",
+      "canonical_evidence": "由手绘草图与文本意图生成参数化CAD模型",
+      "llm_tldr_en": "The paper builds HiCAD, a large-scale dataset aligning sketches, text and parametric CAD code, and proposes a two-stage multi-task aligned framework with spatial-aware reinforcement learning to map human intent directly to executable CAD code.",
+      "llm_tldr_cn": "针对概念设计阶段设计意图以手绘草图和文本等不完整、非结构化模态表达、难以直接生成参数化CAD模型的问题，本文构建了HiCAD大规模数据集，对齐手绘草图、文本描述与参数化CAD代码，并提出两阶段协同多任务对齐与空间感知强化学习框架，将多层次人类意图直接映射为可执行代码，无需预先存在目标CAD模型。该工作为意图驱动的CAD生成提供了数据与方法的统一基础。",
+      "llm_tldr": "针对概念设计阶段设计意图以手绘草图和文本等不完整、非结构化模态表达、难以直接生成参数化CAD模型的问题，本文构建了HiCAD大规模数据集，对齐手绘草图、文本描述与参数化CAD代码，并提出两阶段协同多任务对齐与空间感知强化学习框架，将多层次人类意图直接映射为可执行代码，无需预先存在目标CAD模型。该工作为意图驱动的CAD生成提供了数据与方法的统一基础。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "generating 2D CAD models from sketches or specifications",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2610.17776v1",
+      "source": "arxiv",
+      "title": "TempFit: Panoptic Symbol Spotting via Template Fitting",
+      "abstract": "In this paper, we introduce TempFit, a novel approach for the problem of Panoptic Symbol Spotting on CAD drawings. Existing methods treat symbol spotting as a per-primitive classification or mask-prediction task, with no explicit constraint enforcing that the primitives assigned to one instance form a spatially connected group. As a result, predictions may erroneously merge primitives from distant symbols into a single instance or fragment a coherent symbol across multiple predictions. Motivated by the professional \"retrieve-and-transform\" CAD design workflow, we reformulate this task as a Template Fitting problem, where each foreground instance is detected by retrieving and aligning a canonical template from a library, enforcing structural completeness by construction. Building on this formulation, we present an autoregressive transformer that unifies template retrieval and pose prediction within a single end-to-end pipeline. The framework treats the template library as an explicit geometric memory, parsing background regions in parallel via learnable background tokens and synthesizing foreground instances autoregressively while attending to template-specific geometry at each step. Experiments on FloorplanCAD and our newly collected IndustryCAD dataset, a more challenging benchmark with complex industrial symbols, heavy occlusion, and wide scale variation, demonstrate state-of-the-art performance with particularly large gains on IndustryCAD. Project page: https://tempfit-project.github.io/.",
+      "authors": [
+        "Honghao Xu",
+        "Hao Wang",
+        "Xiang Liu",
+        "Juzhan Xu",
+        "Manfred Lau",
+        "Kai Xu",
+        "Ruizhen Hu"
+      ],
+      "primary_category": "cs.GR",
+      "categories": [
+        "cs.GR"
+      ],
+      "published": "2026-10-13T06:03:21+00:00",
+      "link": "https://arxiv.org/pdf/2610.17776v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "panoptic symbol spotting on CAD drawings via template retrieval and alignment",
+      "llm_evidence_cn": "通过模板检索与对齐实现CAD图纸全景符号检测",
+      "llm_evidence": "通过模板检索与对齐实现CAD图纸全景符号检测",
+      "canonical_evidence": "通过模板检索与对齐实现CAD图纸全景符号检测",
+      "llm_tldr_en": "TempFit reformulates panoptic symbol spotting on CAD drawings as template fitting, retrieving and aligning canonical templates so that primitives of one symbol stay spatially connected, avoiding merged or fragmented instances.",
+      "llm_tldr_cn": "针对CAD图纸符号检测中按图元逐点分类或预测掩码、缺乏约束保证同一实例图元空间连通，导致远距离符号被错误合并或同一符号被割裂的问题，论文受专业CAD设计检索-变换工作流启发，将该任务重构为模板拟合问题。方法对每个前景实例从模板库中检索并对齐规范模板，由构造保证实例的结构完整性。该做法缓解了图元错误合并与符号碎片化，提升了符号检测的实例一致性，为CAD图纸中几何符号的识别提供了结构化先验。",
+      "llm_tldr": "针对CAD图纸符号检测中按图元逐点分类或预测掩码、缺乏约束保证同一实例图元空间连通，导致远距离符号被错误合并或同一符号被割裂的问题，论文受专业CAD设计检索-变换工作流启发，将该任务重构为模板拟合问题。方法对每个前景实例从模板库中检索并对齐规范模板，由构造保证实例的结构完整性。该做法缓解了图元错误合并与符号碎片化，提升了符号检测的实例一致性，为CAD图纸中几何符号的识别提供了结构化先验。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "recognition of geometric elements and symbols in CAD drawings",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2610.19571v2",
+      "source": "arxiv",
+      "title": "LED-BENCH: A Benchmark for Large-format Engineering Drawing Understanding",
+      "abstract": "Real-world engineering drawings are often large-format and information-dense. Answering practical engineering questions therefore requires both fine-grained understanding of engineering information and complex reasoning over objects, relations, and evidence distributed across different regions or views. Existing benchmarks cover a range of engineering-drawing understanding tasks involving local regions, individual views, specific elements, or more constrained visual settings. However, systematic evaluation of understanding over realistic, large-format engineering drawings remains limited. To address this gap, we introduce LED-BENCH, a multidisciplinary benchmark designed to evaluate fine-grained understanding and complex reasoning over large-format engineering drawings, spanning the mechanical, architectural, and transportation domains. Extensive evaluation of 11 representative multimodal large language models, including 8 proprietary models and 3 open-source models, reveals substantial remaining difficulty: GPT-5.6 Sol achieves 52.65% average accuracy, performance varies across engineering domains, and all evaluated models perform worse on questions requiring broader evidence integration. These results highlight fine-grained understanding, evidence integration, and complex reasoning over large-format engineering drawings as persistent challenges for current multimodal models.",
+      "authors": [
+        "Ke Li",
+        "Tianyi Wang",
+        "Enning You",
+        "Chaoqun Wan",
+        "Zhen Huang",
+        "Shuxian Liang",
+        "Xian-Sheng Hua"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-10-14T04:37:23+00:00",
+      "link": "https://arxiv.org/pdf/2610.19571v2",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "benchmark for question answering and complex reasoning over large-format engineering drawings",
+      "llm_evidence_cn": "面向大幅面工程图纸问答与复杂推理的基准",
+      "llm_evidence": "面向大幅面工程图纸问答与复杂推理的基准",
+      "canonical_evidence": "面向大幅面工程图纸问答与复杂推理的基准",
+      "llm_tldr_en": "LED-BENCH is a multidisciplinary benchmark for fine-grained understanding and complex reasoning over realistic large-format engineering drawings, where evidence is distributed across regions and views.",
+      "llm_tldr_cn": "针对真实工程图纸大幅面、信息密集，回答实际工程问题需对分散在不同区域与视图中的对象、关系和证据做细粒度理解与复杂推理，而现有基准多局限于局部区域、单一视图或受限视觉设置的问题，论文提出多学科基准LED-BENCH。该基准系统覆盖工程信息读取与跨区域、跨视图推理等任务，面向真实大幅面图纸评测模型的理解与推理能力，弥补了系统性评测的空白，为工程图纸视觉问答研究提供了更贴近实际的标准化平台。",
+      "llm_tldr": "针对真实工程图纸大幅面、信息密集，回答实际工程问题需对分散在不同区域与视图中的对象、关系和证据做细粒度理解与复杂推理，而现有基准多局限于局部区域、单一视图或受限视觉设置的问题，论文提出多学科基准LED-BENCH。该基准系统覆盖工程信息读取与跨区域、跨视图推理等任务，面向真实大幅面图纸评测模型的理解与推理能力，弥补了系统性评测的空白，为工程图纸视觉问答研究提供了更贴近实际的标准化平台。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "Visual question answering on engineering drawings and CAD models",
+      "matched_requirement_id": "req-9",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2610.13466v1",
+      "source": "arxiv",
+      "title": "A Real-World CAD Segmentation Benchmark: Comparing Rule-Based and Learning-Based Approaches through Hole Detection",
+      "abstract": "CAD segmentation datasets are predominantly synthetic or automatically labelled, leaving it unclear how well existing methods transfer to real-world engineering tasks. Fastener-relevant hole detection represents one such task, requiring human annotation and exhibiting greater geometric complexity than commonly used benchmarks. We address this gap through three main contributions. First, we develop two task-specific rule-based methods, one graph-wire-search and one multi-view based, and complement them with a human-annotated benchmark dataset derived from engineering CAD data that also enables training of UV-Net and AAGNet, representative learning-based approaches for B-Rep segmentation. Second, we conduct an extensive experimental study including parameter optimisation, evaluation on our benchmark dataset, cross-domain generalisation on a synthetic dataset, and an assessment of the feasibility of the approaches at varying dataset sizes and IoU thresholds. Third, we provide evidence-based insights into the strengths and limitations of different approaches: rule-based methods generalise well without training data, with the graph-wire-search method favouring recall and the multi-view method favouring precision, whereas learning-based methods achieve strong performance with sufficient annotations but exhibit reduced robustness under domain shift. These findings highlight trade-offs between data requirements, and robustness, and provide guidance not only for hole detection, but more broadly for real-world CAD segmentation tasks.",
+      "authors": [
+        "Kai Schütte",
+        "Edgar Heinert",
+        "Matthias Rottmann"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-10-09T12:03:15+00:00",
+      "link": "https://arxiv.org/pdf/2610.13466v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "recognition and segmentation of geometric features such as holes in real-world CAD models",
+      "llm_evidence_cn": "真实CAD模型中孔等几何特征的识别与分割",
+      "llm_evidence": "真实CAD模型中孔等几何特征的识别与分割",
+      "canonical_evidence": "真实CAD模型中孔等几何特征的识别与分割",
+      "llm_tldr_en": "This paper builds a human-annotated real-world CAD segmentation benchmark via fastener hole detection and compares rule-based graph-wire-search and multi-view methods against learning-based B-Rep segmentation.",
+      "llm_tldr_cn": "现有CAD分割数据集多为合成或自动标注，难以判断方法在真实工程任务上的迁移能力；作者以紧固件孔洞检测为切入点，提出基于图线搜索与多视角的两种规则方法，并构建人工标注的真实工程CAD基准，同时支持UV-Net与AAGNet等B-Rep分割模型训练；对比实验揭示了规则方法与学习方法在真实数据上的性能差异，为CAD几何元素识别提供了可信的评测基础。",
+      "llm_tldr": "现有CAD分割数据集多为合成或自动标注，难以判断方法在真实工程任务上的迁移能力；作者以紧固件孔洞检测为切入点，提出基于图线搜索与多视角的两种规则方法，并构建人工标注的真实工程CAD基准，同时支持UV-Net与AAGNet等B-Rep分割模型训练；对比实验揭示了规则方法与学习方法在真实数据上的性能差异，为CAD几何元素识别提供了可信的评测基础。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "recognition of geometric elements and symbols in CAD drawings",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2610.03622v1",
+      "source": "arxiv",
+      "title": "CORNAV: Construction-Aware Reasoning for Robot Navigation on Active Worksites",
+      "abstract": "The construction industry faces persistent labor shortages, low productivity that costs the global economy over $1.6 trillion annually, and one of the highest injury rates among major industries. These factors motivate the use of autonomous robots to improve efficiency and worker safety. Existing language-grounded navigation systems, however, rely on semantic scene understanding alone and lack access to construction-specific context such as architectural plans, evolving work schedules, and safety constraints. As a result, they localize permanent building features unreliably and cannot safely navigate active jobsites. We present CORNAV, a blueprint-grounded, schedule-aware navigation framework that operates from 2D CAD drawings and project schedules without requiring a Building Information Model. CORNAV aligns architectural blueprints against hierarchical open-vocabulary 3D scene graphs to ground object queries, converts project schedules into time-varying navigation constraints, and validates requests through an LLM-based safety module that escalates hazardous zones before planning. An A* planner then enforces mandatory exclusion zones while preferentially avoiding higher-risk areas. Across an indoor office and a real construction site, blueprint grounding raises task success from 13.0% to 72.2% over semantic retrieval alone, schedule awareness eliminates all hard-zone violations, and the safety module correctly rejects hazardous requests arising from mislabeled project schedules.",
+      "authors": [
+        "Parastoo Ali Pour",
+        "Deepak Prakash Kumar",
+        "Tommy Zhou",
+        "Pramod Khargonekar",
+        "Mohammad Abdullah Al Faruque"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-10-02T17:19:05+00:00",
+      "link": "https://arxiv.org/pdf/2610.03622v1",
+      "tags": [
+        "keyword:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "navigation framework grounded on 2D CAD drawings and construction blueprints",
+      "llm_evidence_cn": "以2D CAD图纸和施工蓝图为依据的导航框架",
+      "llm_evidence": "以2D CAD图纸和施工蓝图为依据的导航框架",
+      "canonical_evidence": "以2D CAD图纸和施工蓝图为依据的导航框架",
+      "llm_tldr_en": "CORNAV is a blueprint-grounded, schedule-aware navigation framework that reads 2D CAD drawings and project schedules to localize building features and navigate active construction worksites safely.",
+      "llm_tldr_cn": "针对现有语言引导导航仅依赖语义场景理解、缺乏建筑图纸与施工进度等上下文、难以可靠定位建筑要素并安全导航的问题，本文提出CORNAV框架，以2D CAD图纸和项目进度为 grounding 信息，结合建筑语义与安全约束进行施工场地导航。该工作展示了如何将二维CAD图纸解析为可用的空间与任务约束，为图纸驱动的机器人导航提供了可行方案。",
+      "llm_tldr": "针对现有语言引导导航仅依赖语义场景理解、缺乏建筑图纸与施工进度等上下文、难以可靠定位建筑要素并安全导航的问题，本文提出CORNAV框架，以2D CAD图纸和项目进度为 grounding 信息，结合建筑语义与安全约束进行施工场地导航。该工作展示了如何将二维CAD图纸解析为可用的空间与任务约束，为图纸驱动的机器人导航提供了可行方案。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "parsing and understanding CAD images and blueprints",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2610.24451v1",
+      "source": "arxiv",
+      "title": "Assessing the CAD Capabilities of General-Purpose AI Models: A Case Study of GPT-6 Astra",
+      "abstract": "Recent advances in general-purpose AI models and agentic systems have enabled them to perform some CAD tasks. A systematic assessment is now needed to establish what these systems can accomplish and how well their outputs meet engineering requirements. This paper presents an empirical study of GPT-6 Astra, a SOTA general-purpose AI model, across four basic CAD tasks: model understanding, generation, editing, and evaluation. We design test cases spanning different levels of complexity and engineering requirements. The results show that GPT-6 Astra can support multiple stages of CAD workflows, with successful outcomes in cases involving nontrivial geometric complexity. This suggests that general-purpose AI is beginning to offer practical value in almost all steps in CAD workflow. However, gaps remain between generating visually plausible geometry and producing valid, functional, and editable CAD models. Recurring errors in freeform geometry, parameter dependencies, and mating relationships between parts limit engineering usefulness. Agentic iterative refinement can improve results but does not consistently resolve critical errors; long completion times further constrain practical use.",
+      "authors": [
+        "Qiang Zou",
+        "Jiajun Shen",
+        "Zhijie Yang",
+        "Yuhao Wang",
+        "Shitianyi Leng",
+        "Dongshuo Yin"
+      ],
+      "primary_category": "cs.GR",
+      "categories": [
+        "cs.GR"
+      ],
+      "published": "2026-10-17T04:38:47+00:00",
+      "link": "https://arxiv.org/pdf/2610.24451v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "empirical assessment of CAD model understanding, generation and editing",
+      "llm_evidence_cn": "对CAD模型理解、生成与编辑的实证评估",
+      "llm_evidence": "对CAD模型理解、生成与编辑的实证评估",
+      "canonical_evidence": "对CAD模型理解、生成与编辑的实证评估",
+      "llm_tldr_en": "This paper empirically evaluates a state-of-the-art general-purpose AI model, GPT-6 Astra, on four basic CAD tasks: model understanding, generation, editing and evaluation, using test cases of varying geometric complexity to see whether outputs meet engineering requirements.",
+      "llm_tldr_cn": "通用AI模型已能承担部分CAD任务，但缺乏系统性评估来确认其能力边界与工程可用性。作者围绕模型理解、生成、编辑与评估四类基础CAD任务设计多层级测试用例，对GPT-6 Astra进行实证研究。结果显示该模型可支撑CAD工作流的多个阶段，在具有非平凡几何复杂度的案例中也能取得成功。这为通用AI在工程设计流程中的定位提供了基准参考。",
+      "llm_tldr": "通用AI模型已能承担部分CAD任务，但缺乏系统性评估来确认其能力边界与工程可用性。作者围绕模型理解、生成、编辑与评估四类基础CAD任务设计多层级测试用例，对GPT-6 Astra进行实证研究。结果显示该模型可支撑CAD工作流的多个阶段，在具有非平凡几何复杂度的案例中也能取得成功。这为通用AI在工程设计流程中的定位提供了基准参考。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "visual understanding and interpretation of CAD drawings",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2610.04721v1",
+      "source": "arxiv",
+      "title": "Knossos and Ariadne: Benchmarking and Learning Complete Diagram Topology Extraction with Vision-Language Models",
+      "abstract": "Structural diagrams are widely used to represent complex systems and relational information across scientific, engineering, procedural, and spatial domains. Recent vision-language models (VLMs) have become increasingly capable of recognizing diagram elements and reasoning about their content, while complete diagram topology extraction remains comparatively underexplored. In this paper, we study diagram-to-graph topology extraction: extracting all diagram entities and the complete relations among them. To enable large-scale supervised training and systematic evaluation of this task, we introduce Knossos, a benchmark of 19,200 diagrams across six diverse domains, with 245,179 nodes and 439,740 edges. Its symbolic generation process provides exact alignment between rendered diagrams and annotations of complete topology, relation types, and connector geometry. To address the modeling challenge of complete topology extraction, we also present Ariadne, a structured framework that decomposes the task into node inventory extraction and source-conditioned edge prediction. Extensive experiments show that training on Knossos substantially improves complete topology extraction in smaller open-source VLMs. Ariadne further improves over one-step extraction under matched supervision, demonstrating the additional benefit of structured decomposition. It achieves the highest average Edge F1 among the evaluated methods on Knossos, while both backbone variants also improve over their unadapted counterparts on the real-world external benchmark. Code and benchmark are available at https://github.com/bangwayne/knossos_Ariadne_Public.",
+      "authors": [
+        "Bangwei Guo",
+        "Xujiang Zhao",
+        "Shengyu Chen",
+        "Yanchi Liu",
+        "Wei Cheng",
+        "Xi Zhu",
+        "Guoning Zhang",
+        "Dimitris N. Metaxas",
+        "Haifeng Chen"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.AI"
+      ],
+      "published": "2026-10-03T19:20:33+00:00",
+      "link": "https://arxiv.org/pdf/2610.04721v1",
+      "tags": [
+        "keyword:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "extracting all diagram entities and relations with vision-language models",
+      "llm_evidence_cn": "用视觉语言模型抽取图中全部实体与关系",
+      "llm_evidence": "用视觉语言模型抽取图中全部实体与关系",
+      "canonical_evidence": "用视觉语言模型抽取图中全部实体与关系",
+      "llm_tldr_en": "The paper studies diagram-to-graph topology extraction, releasing Knossos, a 19,200-diagram benchmark with 245k nodes and 440k edges, and Ariadne, a method that lets VLMs recover complete diagram topology.",
+      "llm_tldr_cn": "现有视觉语言模型虽能识别图表元素并推理其内容，但完整抽取图表拓扑结构仍研究不足。作者将任务定义为图到图拓扑抽取，构建覆盖六个领域的Knossos基准，含19200张图、24.5万节点与44万条边，并提出Ariadne方法使模型恢复完整实体与关系。实验表明该方法在符号化监督下显著提升拓扑抽取完整度。该工作为图表结构化解析提供了大规模数据与方法基础。",
+      "llm_tldr": "现有视觉语言模型虽能识别图表元素并推理其内容，但完整抽取图表拓扑结构仍研究不足。作者将任务定义为图到图拓扑抽取，构建覆盖六个领域的Knossos基准，含19200张图、24.5万节点与44万条边，并提出Ariadne方法使模型恢复完整实体与关系。实验表明该方法在符号化监督下显著提升拓扑抽取完整度。该工作为图表结构化解析提供了大规模数据与方法基础。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "recognition of geometric elements and symbols in CAD drawings",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2610.24789v1",
+      "source": "arxiv",
+      "title": "IndustrialCAD-1400: Benchmarking Detailed Industrial Assemblies from Text",
+      "abstract": "Industrial assemblies require more than a recognizable shape: functional parts, interfaces, dimensions and service features must satisfy a detailed request together. We introduce IndustrialCAD-1400, a text-to-CAD benchmark for this industrial setting. Its 1,400 requests combine 400 equipment categories across 40 domains with 250 four-case design families. Family requests specify a median of 17 named component or configuration roles and six explicit numeric targets; controlled variants test whether dimensions change while shared structure is retained. Task construction draws on documented manufacturer information, owner specifications and engineering guidance. Models generate geometry programs from requests, and a common Blender environment executes them to produce scenes, optional measurements, and standardized views for evaluation. A request assessment of front, isometric, and top views measures visible component, arrangement, and interface fulfillment without requiring a single reference geometry. Five stratified panels preserve complete families while covering the benchmark exactly once, enabling balanced comparisons and separating industrial breadth from controlled numerical responsiveness. In conclusion, IndustrialCAD-1400 extends text-to-CAD from recognizable part geometry to industrial assembly synthesis under joint component, interface, spatial, and numerical specifications.",
+      "authors": [
+        "Hebao Zhu",
+        "Kang An",
+        "Zhuoke Liao",
+        "Faqiang Qian",
+        "Ziliang Wang",
+        "Mingang Chen",
+        "Qibing Ren"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-10-17T17:28:51+00:00",
+      "link": "https://arxiv.org/pdf/2610.24789v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Text-to-CAD benchmark with explicit numeric dimension and interface targets",
+      "llm_evidence_cn": "带明确数值尺寸与接口目标的文本到CAD基准",
+      "llm_evidence": "带明确数值尺寸与接口目标的文本到CAD基准",
+      "canonical_evidence": "带明确数值尺寸与接口目标的文本到CAD基准",
+      "llm_tldr_en": "Industrial text-to-CAD needs functional parts, interfaces and dimensions, not just shape. IndustrialCAD-1400 provides 1,400 requests with named roles and numeric targets, executed as geometry programs in Blender.",
+      "llm_tldr_cn": "工业装配的文本到CAD生成需要同时满足功能部件、接口、尺寸与维护特征，仅形状相似远远不够。作者构建IndustrialCAD-1400基准，包含1400条覆盖40个领域、400类设备的请求，每族给出中位17个部件角色与6个数值目标，并设受控变体检验尺寸变化。模型以几何程序输出并由统一Blender环境执行评估。结果揭示现有方法在细节尺寸约束上的明显不足，为文本驱动CAD生成提供了细粒度评测。",
+      "llm_tldr": "工业装配的文本到CAD生成需要同时满足功能部件、接口、尺寸与维护特征，仅形状相似远远不够。作者构建IndustrialCAD-1400基准，包含1400条覆盖40个领域、400类设备的请求，每族给出中位17个部件角色与6个数值目标，并设受控变体检验尺寸变化。模型以几何程序输出并由统一Blender环境执行评估。结果揭示现有方法在细节尺寸约束上的明显不足，为文本驱动CAD生成提供了细粒度评测。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "generating 2D CAD models from sketches or specifications",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2610.06399v1",
+      "source": "arxiv",
+      "title": "CVIF: A Criticality-Driven Visual Intervention Framework for Geometric Diagram Understanding in MLLMs",
+      "abstract": "Despite significant progress in visual tasks by Multimodal Large Language Models (MLLMs), geometric diagram understanding remains challenging due to the presence of sparse visual cues and ambiguous symbol-primitive associations. MLLMs may therefore rely on textual priors, producing interpretations that conflict with visual evidence. We introduce the training-free Criticality-Driven Visual Intervention Framework (CVIF), an inference-time method that localizes critical layers and executes visual interventions during the transition from evidence aggregation to semantic decoding. At these layers, a Geometry-Constrained Local Relation Reconstruction (GCLR) module selects and weights vertex-centered visual evidence, while an Adaptive Visual Steering Operator (AVSO) redistributes attention mass toward the selected tokens. Experiments on PGPS9K and PGDP5K show that CVIF raises Overall F1 from 77.85 to 85.58 and from 75.23 to 82.84, respectively, establishing a novel inference-time visual intervention paradigm.",
+      "authors": [
+        "Jiahui Kang",
+        "Bifan Wei",
+        "Lingling Zhang",
+        "Tianwen Jiang",
+        "Qiuyong Xiao",
+        "Jihong Zhang",
+        "Jun Liu"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-10-05T14:21:11+00:00",
+      "link": "https://arxiv.org/pdf/2610.06399v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "geometric diagram understanding and symbol-primitive association in MLLMs",
+      "llm_evidence_cn": "多模态大模型的几何图形理解与符号-图元关联",
+      "llm_evidence": "多模态大模型的几何图形理解与符号-图元关联",
+      "canonical_evidence": "多模态大模型的几何图形理解与符号-图元关联",
+      "llm_tldr_en": "CVIF is a training-free inference-time framework that localizes critical layers in MLLMs and injects geometry-constrained visual evidence to correct interpretations of geometric diagrams that conflict with visual cues.",
+      "llm_tldr_cn": "针对多模态大模型在几何图形理解中因视觉线索稀疏、符号与图元对应模糊而依赖文本先验、产生与视觉证据冲突的解释的问题，本文提出免训练的关键性驱动视觉干预框架CVIF，在证据聚合向语义解码过渡的关键层定位并施加视觉干预，其几何约束局部关系重建模块对顶点为中心的视觉证据进行选择与加权。该方法在不额外训练的情况下提升了模型对几何图形的忠实理解。",
+      "llm_tldr": "针对多模态大模型在几何图形理解中因视觉线索稀疏、符号与图元对应模糊而依赖文本先验、产生与视觉证据冲突的解释的问题，本文提出免训练的关键性驱动视觉干预框架CVIF，在证据聚合向语义解码过渡的关键层定位并施加视觉干预，其几何约束局部关系重建模块对顶点为中心的视觉证据进行选择与加权。该方法在不额外训练的情况下提升了模型对几何图形的忠实理解。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "visual understanding and interpretation of CAD drawings",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2610.26861v1",
+      "source": "arxiv",
+      "title": "Can It Actually Work? Synthesizing Functional CAD Mechanisms",
+      "abstract": "While LLM agents can generate visually plausible CAD assemblies, these designs often fail to fulfill their intended physical functions. We study functional CAD design, a setting where agents interpret underspecified requests to construct and iteratively revise mechanisms that satisfy functional requirements in physical simulation. Verifying these requirements is nontrivial: different candidate mechanisms may realize the same function through entirely different components, controls, and operating sequences. To bridge this gap, we propose FunCAD-Harness, a framework that translates abstract requirements into candidate-specific physical tests and uses simulation feedback to guide design revisions. To systematically evaluate this capability, we introduce FunCADBench, a benchmark spanning 46 mechanism families with interdependent and multi-step operations. Experiments across frontier LLM agents show that FunCAD-Harness exposes subtle mechanical failures invisible to visual inspection, substantially improving functional success rates over standard simulation-augmented baselines. Ultimately, our work marks a step toward CAD agents capable of translating human intent into working mechanisms.",
+      "authors": [
+        "Wenqian Zhang",
+        "Yangyi Huang",
+        "Zigeng Xu",
+        "Weiyang Liu",
+        "Zhen Liu"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.CL",
+        "cs.GR"
+      ],
+      "published": "2026-10-19T17:59:58+00:00",
+      "link": "https://arxiv.org/pdf/2610.26861v1",
+      "tags": [
+        "keyword:cad-spatial"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "LLM agents construct and iteratively revise CAD mechanisms from underspecified requests",
+      "llm_evidence_cn": "LLM智能体依据不完整需求构建并迭代修订CAD机构",
+      "llm_evidence": "LLM智能体依据不完整需求构建并迭代修订CAD机构",
+      "canonical_evidence": "LLM智能体依据不完整需求构建并迭代修订CAD机构",
+      "llm_tldr_en": "The paper studies functional CAD design where LLM agents build and revise mechanisms from underspecified requests, introducing FunCAD-Harness to translate requirements into candidate-specific physical tests and FunCADBench for evaluation.",
+      "llm_tldr_cn": "大模型智能体虽能生成外观合理的CAD装配，却常常无法满足预期物理功能。作者提出功能化CAD设计任务，让智能体从不完整需求出发构建并迭代修订机构，并设计 FunCAD-Harness 将抽象需求转化为针对候选方案的物理仿真测试，以仿真反馈指导修改，同时构建 FunCADBench 评测体系。实验表明该闭环能显著提升生成机构的可运行性与功能达成率，为从规格生成CAD模型提供了可验证范式。",
+      "llm_tldr": "大模型智能体虽能生成外观合理的CAD装配，却常常无法满足预期物理功能。作者提出功能化CAD设计任务，让智能体从不完整需求出发构建并迭代修订机构，并设计 FunCAD-Harness 将抽象需求转化为针对候选方案的物理仿真测试，以仿真反馈指导修改，同时构建 FunCADBench 评测体系。实验表明该闭环能显著提升生成机构的可运行性与功能达成率，为从规格生成CAD模型提供了可验证范式。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "generating 2D CAD models from sketches or specifications",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2610.09127v1",
+      "source": "arxiv",
+      "title": "CADFather: Autonomous CAD Reconstruction through Coordinated Tool Use",
+      "abstract": "Reconstructing an editable CAD model from a 3D shape remains a challenging engineering task. Existing methods can propose CAD operations, but no single source of proposals works equally well across different part geometries and stages of reconstruction. We introduce CADFather, an autonomous agentic system that coordinates complementary tools to recover parametric CAD programs from 3D meshes. A vision-language assistant inspects renders of the target and intermediate reconstructions, then decides which candidate CAD programs to extend, which tools to invoke, how many proposals to generate, and when to finish. Learned and algorithmic tools propose CAD operations, while numerical optimization refines the parameters of existing programs. Proposed or refined programs are executed and evaluated to provide feedback for subsequent decisions. The agent maintains alternative candidate programs for each target part and preserves the best valid result throughout reconstruction. CADFather uses pretrained generation and assistant models without additional training. We evaluate reconstruction quality and execution validity on the full DeepCAD, Fusion360, and MCB test sets, as well as on CADENA-Bench, CADBench, and BenchCAD. We additionally analyze computational cost and the trade-off between cost and reconstruction quality.",
+      "authors": [
+        "Gennadiy Savrasov",
+        "Maksim Elistratov",
+        "Nikita Gavrilov",
+        "Albert Garifullin",
+        "Oleg Pavlov",
+        "Soslan Kabisov",
+        "Vladimir Frolov",
+        "Anton Konushin",
+        "Andrey Kuznetsov",
+        "Dmitrii Zhemchuzhnikov"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.LG"
+      ],
+      "published": "2026-10-06T21:20:59+00:00",
+      "link": "https://arxiv.org/pdf/2610.09127v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "vision-language assistant recovers parametric CAD programs from renders",
+      "llm_evidence_cn": "视觉语言助手从渲染图恢复参数化CAD程序",
+      "llm_evidence": "视觉语言助手从渲染图恢复参数化CAD程序",
+      "canonical_evidence": "视觉语言助手从渲染图恢复参数化CAD程序",
+      "llm_tldr_en": "CADFather is an agentic system that recovers editable parametric CAD programs from 3D meshes by having a vision-language assistant inspect renders and coordinate learned and algorithmic tools with numerical parameter refinement.",
+      "llm_tldr_cn": "从3D形状重建可编辑CAD模型时，单一提案来源难以适配不同零件几何与重建阶段。CADFather构建自主智能体系统，让视觉语言助手查看目标与中间重建的渲染图，决定扩展哪些候选CAD程序、调用哪些工具以及何时终止。学习型与算法型工具负责提出CAD操作，数值优化负责精化参数。该协同机制提升了复杂零件上参数化CAD程序恢复的稳健性。",
+      "llm_tldr": "从3D形状重建可编辑CAD模型时，单一提案来源难以适配不同零件几何与重建阶段。CADFather构建自主智能体系统，让视觉语言助手查看目标与中间重建的渲染图，决定扩展哪些候选CAD程序、调用哪些工具以及何时终止。学习型与算法型工具负责提出CAD操作，数值优化负责精化参数。该协同机制提升了复杂零件上参数化CAD程序恢复的稳健性。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "automatic generation of CAD sketches from images or specifications",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2610.28836v1",
+      "source": "arxiv",
+      "title": "Sketch2Sim: an end-to-end modular framework for hand-drawn circuit analysis",
+      "abstract": "This study proposes a sketch-to-simulation system to solve handwritten circuit diagrams. The system converts raw images into a Simulation Program with Integrated Circuit Emphasis (SPICE)-compatible netlist and automatically calculates the circuit's nodal voltages and currents. Another objective is to propose a holistic framework that benefits students and educators by enhancing the teaching and learning experience of electric circuits and expediting engineering design reviews. This article presents a multistage pipeline that converts raw photographs of handwritten electric circuits into executable SPICE-like netlists, providing a solution. A dataset of 1,000 hand-drawn Resistor-Inductor-Capacitor (RLC) circuits was curated and annotated for components, text regions, and character recognition. The proposed system decomposes a circuit diagram into three stages: (i) dual You Only Look Once (YOLO)-based detectors for components and text regions, (ii) a Convolutional Recurrent Neural Network (CRNN) with Connectionist Temporal Classification (CTC) and Optical Character Recognition (OCR)-based domain-aware symbol value extraction, and (iii) image processing with thresholding, skeletonization, and Density-Based Spatial Clustering of Applications with Noise (DBSCAN) to automatically identify nodes and map them with corresponding components. The proposed system produces the netlist and solves the circuit. The qualitative and quantitative ablation studies on modular stages, as well as end-to-end tests, demonstrate robust performance across various handwriting styles, lighting conditions, and clutter.This study serves as an interactive learning aid and practical tool for professionals, providing a comprehensive user interface (UI), enabling rapid digitization of circuit sketches for study, design, prototyping, or troubleshooting.",
+      "authors": [
+        "Mohammad Kawsar",
+        "Al Amin Islam Ridoy",
+        "Md Rakib Hossain",
+        "Farzana Akter",
+        "AKM Bahalul Haque",
+        "Rejwan Bin Sulaiman",
+        "Mohammed Amin Almaiah"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.CV",
+        "cs.LG"
+      ],
+      "published": "2026-10-20T19:04:12+00:00",
+      "link": "https://arxiv.org/pdf/2610.28836v1",
+      "tags": [
+        "keyword:cad-spatial"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Recognizes circuit symbols in hand-drawn drawings and converts them to netlists",
+      "llm_evidence_cn": "识别手绘图纸中的电路符号并转换为网表",
+      "llm_evidence": "识别手绘图纸中的电路符号并转换为网表",
+      "canonical_evidence": "识别手绘图纸中的电路符号并转换为网表",
+      "llm_tldr_en": "Sketch2Sim is a modular pipeline that parses photographs of handwritten circuits, recognizes components, emits SPICE-compatible netlists and computes nodal voltages and currents, with a 1,000-drawing annotated dataset.",
+      "llm_tldr_cn": "手绘电路图难以直接进入仿真流程，学生与工程师需要人工转录。本文提出Sketch2Sim端到端模块化框架，把原始照片逐步解析为SPICE兼容网表并自动计算节点电压与电流，同时构建了1000张手绘RLC电路的标注数据集用于元件识别。实验显示该流水线能较准确地把草图转为可执行网表。该工作为图纸符号识别与工程图自动解析提供了可复用范式。",
+      "llm_tldr": "手绘电路图难以直接进入仿真流程，学生与工程师需要人工转录。本文提出Sketch2Sim端到端模块化框架，把原始照片逐步解析为SPICE兼容网表并自动计算节点电压与电流，同时构建了1000张手绘RLC电路的标注数据集用于元件识别。实验显示该流水线能较准确地把草图转为可执行网表。该工作为图纸符号识别与工程图自动解析提供了可复用范式。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "recognition of geometric elements and symbols in CAD drawings",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2610.11896v2",
+      "source": "arxiv",
+      "title": "Automated Assembly Instruction Generation from CAD Models Using Grounded Large Language Models: A Human-in-the-Loop Framework",
+      "abstract": "Assembly documentation is a downstream manufacturing artifact that is still usually authored by interpreting CAD models by hand. Structured product data and large language models are both available, yet studies of CAD interpretation, assembly sequence planning, instruction writing, and human oversight have largely proceeded separately. This paper formulates CAD-grounded assembly instruction generation: the production of natural-language assembly procedures constrained by structured engineering information extracted from CAD models. The proposed framework maps a STEP assembly to a typed ProductGraph intermediate representation, derives a precedence order by deterministic topological sorting, realizes each step as language conditioned only on selected graph context, attaches per-step visual documentation, and applies rule-based and model-assisted checks. PDF export remains disabled until a human reviewer resolves every quality flag. The case study establishes endto-end feasibility on a built-in six-part reference assembly: the pipeline preserves a reported assembly order and carries quantity, material, and torque into an exported manual page. Generalization and geometric validation remain open empirical questions. The contribution is an architecture that separates engineering state, deterministic reasoning, grounded language realization, verification, and human release.",
+      "authors": [
+        "Aaron Dsouza",
+        "Mohammed Azeez Khan",
+        "Ashutosh Mishra",
+        "Arshaan Khan",
+        "Neha K. Nair",
+        "Amar Kumar Behera"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-10-08T13:04:03+00:00",
+      "link": "https://arxiv.org/pdf/2610.11896v2",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Extracts structured engineering information from CAD models to ground assembly instructions",
+      "llm_evidence_cn": "从CAD模型中提取结构化工程信息以支撑装配说明生成",
+      "llm_evidence": "从CAD模型中提取结构化工程信息以支撑装配说明生成",
+      "canonical_evidence": "从CAD模型中提取结构化工程信息以支撑装配说明生成",
+      "llm_tldr_en": "Assembly docs are still written by hand-reading CAD models. This work maps STEP assemblies to a typed ProductGraph, derives precedence by topological sorting, and has grounded LLMs write procedures with human oversight.",
+      "llm_tldr_cn": "装配文档长期依赖人工阅读CAD模型撰写，CAD理解、装配序列规划与说明书写分属不同研究。本文提出以CAD为约束的装配说明生成任务，将STEP装配体映射为类型化ProductGraph中间表示，用确定性拓扑排序导出装配先后顺序，再由接地大语言模型生成自然语言步骤并引入人在回路校验。实验表明该框架能产出与结构约束一致的装配流程，为制造文档自动化提供了可复用范式。",
+      "llm_tldr": "装配文档长期依赖人工阅读CAD模型撰写，CAD理解、装配序列规划与说明书写分属不同研究。本文提出以CAD为约束的装配说明生成任务，将STEP装配体映射为类型化ProductGraph中间表示，用确定性拓扑排序导出装配先后顺序，再由接地大语言模型生成自然语言步骤并引入人在回路校验。实验表明该框架能产出与结构约束一致的装配流程，为制造文档自动化提供了可复用范式。",
+      "llm_tags": [
+        "query:cad-spatial:composite"
+      ],
+      "matched_query_tag": "query:cad-spatial:composite",
+      "matched_query_text": "Papers central to 2D cad 生成和图纸（2d drawing）视觉理解（VQA）, especially work that connects or combines: reasoning about spatial relationships in CAD drawings and models; generating 2D CAD models from sketches or specifications; visual understanding and interpretation of CAD drawings; automatic generation of CAD sketches from images or specifications; recognition of geometric elements and symbols in CAD drawings; parsing and understanding CAD images and blueprints; Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?; How to generate 2D CAD drawings from visual inputs or sketches?; Visual question answering on engineering drawings and CAD models.",
+      "matched_requirement_id": "req-composite-cad-spatial",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2610.30974v1",
+      "source": "arxiv",
+      "title": "GraphCAD: Geometry-Aware Diffusion on Edge-Adjacency Graphs for CAD Generation",
+      "abstract": "Generative modeling for Computer-Aided Design (CAD) remains fundamentally challenged by the need to capture the intricate interplay between discrete topological connectivity and precise spatial geometry inherent in Boundary Representations (B-reps). Existing generative approaches largely formulate CAD construction as a sequence modeling problem, but consequently lack an explicit topological inductive bias. In this work, we present GraphCAD, a geometry-aware generative framework that centers modeling on the Edge-Adjacency Graph (EAG), a novel graph-based CAD representation tailored for generative tasks. GraphCAD adopts a hybrid graph diffusion formulation to jointly model the discrete and continuous components of EAG and introduces a geometry-aware denoising mechanism that renders node attributes into spatial point sets. These point sets are encoded by an SE(3)-equivariant backbone and fused into the node representations, thereby grounding the generative process in physical geometry. To support this study, we construct EAGBench, a large-scale dataset of engineering CAD models. Extensive experiments show that GraphCAD can generate complex CAD models with more than 50 faces and achieves state-of-the-art performance in geometric fidelity and distributional alignment compared with sequence-based baselines.",
+      "authors": [
+        "Wenhao Zheng",
+        "Xianggen Liu",
+        "Li Yue",
+        "Jiancheng Shi",
+        "Jiancheng Lv"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-10-22T09:18:07+00:00",
+      "link": "https://arxiv.org/pdf/2610.30974v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "generative modeling of CAD B-rep via edge-adjacency graph diffusion",
+      "llm_evidence_cn": "基于边邻接图扩散的CAD边界表示生成建模",
+      "llm_evidence": "基于边邻接图扩散的CAD边界表示生成建模",
+      "canonical_evidence": "基于边邻接图扩散的CAD边界表示生成建模",
+      "llm_tldr_en": "GraphCAD reformulates CAD generation around an Edge-Adjacency Graph and uses hybrid graph diffusion to jointly model discrete topology and continuous geometry, adding an explicit topological inductive bias to B-rep synthesis.",
+      "llm_tldr_cn": "针对CAD生成需要同时刻画离散拓扑连通性与精确空间几何、而现有序列建模范式缺乏显式拓扑归纳偏置的问题，论文提出以边邻接图为核心的几何感知生成框架GraphCAD。该表示专为生成任务设计，方法采用混合图扩散形式联合建模图中的离散与连续分量，并引入几何感知机制以提升空间精度。实验表明显式拓扑先验有助于耦合建模连通性与几何细节，为基于边界表示的CAD自动生成提供了一条结构化的新路径。",
+      "llm_tldr": "针对CAD生成需要同时刻画离散拓扑连通性与精确空间几何、而现有序列建模范式缺乏显式拓扑归纳偏置的问题，论文提出以边邻接图为核心的几何感知生成框架GraphCAD。该表示专为生成任务设计，方法采用混合图扩散形式联合建模图中的离散与连续分量，并引入几何感知机制以提升空间精度。实验表明显式拓扑先验有助于耦合建模连通性与几何细节，为基于边界表示的CAD自动生成提供了一条结构化的新路径。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "generating 2D CAD models from sketches or specifications",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    }
+  ]
+}

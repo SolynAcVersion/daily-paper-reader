@@ -1,0 +1,1079 @@
+Preprint
+INDUSTRIALCAD-1400: BENCHMARKING
+DETAILED INDUSTRIAL ASSEMBLIES FROM TEXT
+Hebao Zhu2,∗
+Kang An1,∗,†
+Zhuoke Liao2
+FaQiang Qian3
+Ziliang Wang3
+Mingang Chen4
+Qibing Ren1,‡
+1Shanghai Jiao Tong University
+2Chongqing University
+3SenseTime
+4Shanghai Development Center of Computer Software Technology
+20231008@stu.cqu.edu.cn
+{an kang, renqibing}@sjtu.edu.cn
+∗Equal contribution.
+†Project leader.
+‡Corresponding author.
+ABSTRACT
+Industrial assemblies require more than a recognizable shape: functional parts,
+interfaces, dimensions and service features must satisfy a detailed request together.
+We introduce IndustrialCAD-1400, a text-to-CAD benchmark for this industrial
+setting. Its 1,400 requests combine 400 equipment categories across 40 domains
+with 250 four-case design families. Family requests specify a median of 17 named
+component or configuration roles and six explicit numeric targets; controlled
+variants test whether dimensions change while shared structure is retained. Task
+construction draws on documented manufacturer information, owner specifications
+and engineering guidance. Models generate geometry programs from requests,
+and a common Blender environment executes them to produce scenes, optional
+measurements, and standardized views for evaluation. A request assessment of
+front, isometric, and top views measures visible component, arrangement, and
+interface fulfillment without requiring a single reference geometry. Five stratified
+panels preserve complete families while covering the benchmark exactly once,
+enabling balanced comparisons and separating industrial breadth from controlled
+numerical responsiveness. In conclusion, IndustrialCAD-1400 extends text-to-
+CAD from recognizable part geometry to industrial assembly synthesis under joint
+component, interface, spatial, and numerical specifications.
+1
+INTRODUCTION
+Generating industrial assemblies from natural language requires coordinating component roles,
+dimensions, and spatial relationships within a common design. Advances in geometric representations,
+construction-sequence modeling, and language-conditioned generation have established foundations
+for this capability (Koch et al., 2019; Willis et al., 2021; Wu et al., 2021; Khan et al., 2024). Industrial
+evaluation must examine whether these capabilities extend across equipment types and satisfy multiple
+assembly requirements simultaneously.
+Existing benchmarks address complementary modeling scopes. Text2CAD-Bench broadens part-level
+evaluation while restricting its application tier to single-body designs without assembly or mating
+constraints (Wang et al., 2026). Assembly research such as JoinABLe instead predicts relationships
+between supplied parts (Willis et al., 2022). A pump-skid request instead requires generating a pump,
+motor, filter vessel, pipework, and frame that jointly satisfy component, layout, and dimensional
+requirements. Figure 1 illustrates this distinction in modeling scope.
+Two evaluation objectives follow: representing characteristic equipment structures across domains,
+and realizing numerical changes within a shared assembly configuration. Broad category coverage
+alone does not isolate parameter responsiveness; variants within a few configurations do not establish
+industrial breadth. Separate, complementary tasks allow both capabilities to be studied explicitly.
+Assessment must likewise account for both measurable geometry and visible assembly fidelity.
+Executability alone does not establish specification compliance, and similarity to a single reference
+can penalize alternative valid designs. CADTests advances requirement-based evaluation through
+1
+arXiv:2610.24789v1  [cs.AI]  17 Oct 2026
+
+
+Preprint
+Text2CAD-Bench 
+Hexagon: 50 mm inscribed diameter
+3,900 x 1,600 mm skid
+INDUSTRIALCAD-1400
+Pump, motor, filter, exchanger, rack (Omitted ...)
+Pipe 170 mm; pump 540 mm diam.
+Figure 1: Part-level and assembly-level modeling requirements. Left: a single-part example rendered
+from the published L1 reference code in Text2CAD-Bench (Wang et al., 2026, Appendix F). Right: a
+pump-skid reference assembly from IndustrialCAD-1400. The examples illustrate local geometric
+features and coordinated component, layout, and dimensional requirements, respectively. The
+complete family-request structure appears in Figure 4.
+executable geometric and topological checks (Mallis et al., 2026). For industrial assemblies, these
+checks can be complemented by visual assessment of component form, layout, and configuration.
+Balanced comparisons also require task selection that preserves complete design families, motivating
+a stratified evaluation design alongside geometric and image-based assessment.
+We introduce IndustrialCAD-1400, whose requests draw on industrial documentation and allow
+multiple valid geometric realizations of a specification. Figure 2 summarizes the benchmark design.
+Our contributions are threefold:
+• An industrial benchmark with broad equipment coverage. We introduce 1,400 requests
+spanning 40 industrial domains, including process equipment, material handling, electrical
+systems, robotics, and thermal management. The benchmark makes equipment-specific
+components and configurations central to text-to-CAD evaluation.
+• Two complementary industrial generation tasks. Category-based generation covers 400
+equipment types, while controlled-variant generation comprises 250 four-case assembly
+families. Together, the tasks assess industrial breadth and numerical responsiveness under
+shared structural requirements.
+• Visual evaluation with randomized rotation. We assess external assembly conformity
+with one shared visual standard across all tasks, using blind review of three standardized
+views; geometric measurement is treated as a separate diagnostic extension. A stratified
+randomized rotation protocol provides five balanced, disjoint evaluation panels, preserving
+complete families and supporting matched comparisons at both partial and full benchmark
+budgets.
+2
+RELATED WORK
+Representations and CAD construction.
+ABC supplies boundary representations; Fusion 360
+Gallery provides construction sequences (Koch et al., 2019; Willis et al., 2021). SketchGraphs
+models primitive-and-constraint graphs (Seff et al., 2020). DeepCAD and SkexGen model sketch-
+and-extrude programs (Wu et al., 2021; Xu et al., 2022); BRepNet, SolidGen, and BrepGen model
+boundary representations (Lambourne et al., 2021; Jayaraman et al., 2023; Xu et al., 2024). CAD-
+Recode reconstructs executable CadQuery programs from point clouds (Rukhovich et al., 2025). Our
+benchmark evaluates industrial specification fulfillment.
+2
+
+
+Preprint
+(a) Industrial scope
+40 domains
+(b) Two generation tasks
+Task I  Category-based
+400 equipment categories
+Pumps
+Conveyors
+Robotics
+Vessels
+Electrical
+Thermal
+Task II  Controlled variants
+250 families x 4 cases
+4500/725
+4900/750
+5300/775
+L / W (mm)
+5600/800
+(c) Evaluation
+Model 
+Roles
+Targets
+Blind visual review
+Front
+Iso
+Top
+5
+random rotation
+Geometry diagnostics
+Visual score 0-100
+Geometry diagnostics
+Figure 2: Overview of IndustrialCAD-1400. Industrial coverage motivates category-based and
+controlled-variant generation. Blind three-view review provides the shared visual-conformity score;
+geometric diagnostics denote optional measurement extensions. Five disjoint, stratified panels cover
+all requests once. Equipment and views are schematic; the four conveyor dimension pairs are actual
+task targets.
+Language-guided and interactive generation.
+Text2CAD generates CAD sequences from text
+(Khan et al., 2024). CADFusion incorporates visual feedback during training (Wang et al., 2025);
+CAD-Assistant uses FreeCAD tools for iterative multimodal modeling (Mallis et al., 2025). CAD-
+CodeVerify studies vision-language code generation and refinement (Alrashedy et al., 2025). We
+evaluate specification fulfillment under common execution conditions with one bounded opportunity
+to correct an execution error, retaining initial and final outcomes separately.
+Assemblies and requirement-based benchmarks.
+JoinABLe predicts parametric joints between
+supplied parts (Willis et al., 2022), whereas our tasks require generating the components and their
+layout from text. Text2CAD-Bench provides 600 examples in four complexity tiers with paired
+prompt styles; its application tier is restricted to single-body designs (Wang et al., 2026). CADTests
+evaluates prompt-specified properties using tests validated by soundness and mutation analysis (Mallis
+et al., 2026). We build on requirement-level evaluation with two industrial tasks that distinguish
+equipment coverage from controlled assembly variation.
+Visual assessment and judge reliability.
+TIFA and VQAScore assess text–image alignment (Hu
+et al., 2023; Lin et al., 2025). LLM judges can agree with human ratings while retaining systematic
+biases (Zheng et al., 2023). We use request-grounded visual observations under a shared 0–100 scale,
+retain geometric measurements as diagnostics, and specify an independent human-agreement study;
+shared rotation panels control task selection.
+3
+BENCHMARK
+IndustrialCAD-1400 comprises 1,400 requests across 40 industrial domains, organized to assess
+equipment coverage and controlled specification variation.
+3
+
+
+Preprint
+Table 1: Industrial documentation informing task construction. Source names and descriptions appear
+in Appendix Table 8. Numerical task targets are defined by the benchmark.
+Provider
+Document
+Task-construction context
+ADNOC
+Pressure Vessel Specification
+Nozzles, manways, supports and access
+Flexco
+Belt Conveyor Products handbook
+Belt accessories, pulleys and tensioners
+NSW government
+MDG 4 conveyor-tensioning guideline
+Tensioning and maintenance context
+Table 2: Profiles of the two generation tasks. Roles and numerical items are per-request medians
+[min,max], counting named component/configuration targets and explicit numerical requirements,
+respectively. Enhanced lists requests/additional checks (136/707 overall).
+Track
+N
+Domains
+Organization
+Roles
+Numeric
+Enhanced
+Taxonomy
+400
+40
+10 per domain
+4 [3,5]
+0 [0,0]
+45/228
+Family variants
+1,000
+5
+250 families × 4
+17 [10,22]
+6 [5,8]
+91/479
+3.1
+INDUSTRIAL SCOPE AND TASK CONSTRUCTION
+Industrial documentation informs the components, interfaces, and configuration features represented
+in the benchmark. Sources include manufacturer and supplier information, owner specifications,
+and engineering guidance. Table 1 illustrates their role in task construction: vessel specifications
+motivate nozzles and access features, while conveyor guidance informs pulleys, tensioners, and
+maintenance-related components. Public source labels connect requests to supporting specifications
+and domain notes.
+The requests specify equipment identity, components, and configurations, with numerical targets in
+the family task. Appendix B details source coverage and provenance limits.
+3.2
+TWO COMPLEMENTARY GENERATION TASKS
+Table 2 summarizes the two tasks. Roles denote named component or configuration targets, rather
+than physical solids; numerical items count explicit scalar or count requirements, excluding metadata
+and evaluation tolerances.
+Task I: Category-based generation.
+The taxonomy track evaluates whether a model can generate
+the characteristic components and configuration of diverse industrial equipment. It contains 400
+requests, with ten equipment categories in each of 40 domains. Each request specifies an equipment
+type and its required roles, with a median of four named component or configuration targets. Evalua-
+tion emphasizes component completeness and visible organization across domains. The task has no
+accepted reference geometry and assesses conformity to the request rather than shape matching.
+Task II: Controlled-variant generation.
+The family track evaluates whether numerical specifi-
+cations are realized consistently within detailed assemblies. It contains 1,000 requests organized
+into 250 four-case families. Five equipment groups contribute 200 cases each: pump skids, belt
+conveyors, electrical enclosures, cooling towers, and pressure vessels. Within a family, numerical
+targets vary while topology and material specifications remain fixed. This design tests both parameter
+responsiveness and preservation of shared components and organization. Family requests contain a
+median of 17 named roles and six numerical targets. Figure 3 illustrates both tasks.
+3.3
+TASK INTERFACE AND REQUIREMENT COVERAGE
+Both tasks map a natural-language request to a Python geometry program using Blender operations
+or shared primitive helpers, with meters and radians as the common units. The model receives the
+request and common modeling instructions; source documents, reference programs, and evaluation
+measurements are excluded from its input. Figure 4 gives a complete representative family request
+and its requirement structure. Only requested components and applicable interfaces enter require-
+4
+
+
+Preprint
+(a) Filter-vessel pump skid
+3,900 x 1,600 mm skid; 170 mm pipe.
+Filter vessel, rack and heat exchanger.
+(c) Duplex cartridge filter
+Housings, cartridges, changeover valve;
+pressure gauge and element access.
+(b) Covered incline conveyor
+5,200 mm length; 850 mm belt width.
+Feed chute, cover hood and walkway.
+(d) Electrode slurry coating
+Unwind, coater, drying oven, rewind;
+web path, exhaust and service access.
+Figure 3: Examples from the two generation tasks. Controlled-variant examples (a,b) show reference
+assemblies for a pump skid and a covered conveyor, together with component and numerical re-
+quirements. Category-based examples (c,d) specify equipment identity and required features without
+reference geometry.
+01
+02
+03
+04
+05
+06
+07
+08
+Request Example
+Create a galvanized pump skid with a vertical filter vessel.
+Preserve the family configuration; do not only rescale it.
+Set the skid to 3,900 x 1,600 mm.
+Use a pipe diameter of 170 mm and pump diameter of
+540 mm.
+Set motor length to 900 mm and service clearance to
+810 mm.
+Include the frame, pump, motor, coupling guard, suction and
+discharge pipes, valves, strainer, gauge, supports, control
+box, drip tray, lifting lugs, filter vessel, instrument rack,
+and heat exchanger.
+Make structure, mounting points, interfaces, material paths,
+service space, and maintenance features clear.
+Show front, isometric, and top views; output executable bpy code.
+// structure, interfaces, and access
+// required views and code deliverable
+// equipment type and material
+// family-variant constraint
+// overall skid envelope
+// pipe and pump dimensions
+// motor size and service space
+// required component inventory
+Figure 4: Representative family request example. The request fixes the equipment identity, numerical
+targets, named component roles, and three-view evidence requirements while allowing multiple valid
+geometries.
+ment checks; inherited interface lists provide conditional guidance rather than additional universal
+constraints.
+A targeted subset makes additional structural requirements explicit in the model-visible requests: 45
+taxonomy and 91 family cases contain 228 and 479 additional checks, respectively. These assess
+distinct component geometry, mesh closure, enclosure hollowness and containment, and conveyor
+placement relations. The family subset comprises 69 conveyors and 22 enclosures. Because these
+5
+
+
+Preprint
+cases were selected for their structural requirements, subgroup results characterize this task subset
+rather than the effect of random assignment.
+4
+EVALUATION
+The evaluation measures how well a generated assembly satisfies the visible requirements of its text
+specification. It combines standardized image evidence, a common visual score, and stratified task
+panels. The same protocol applies to category-based and controlled-variant generation.
+4.1
+EXECUTION AND STANDARDIZED VIEWS
+Generated programs are executed in a common Blender environment. A valid delivery must produce
+a nonempty scene that can be rendered under the evaluation settings. Each delivered assembly is
+represented by front, isometric, and top orthographic views at 1024 × 1024 resolution. Camera
+directions are fixed across tasks, while framing adapts to the assembly’s extent. Rendering preserves
+the submitted geometry; it does not add missing components or repair the assembly.
+The three views expose complementary evidence about component form, spatial layout, and external
+interfaces. The judge receives the text request and these views, without the generator’s identity or
+implementation. This permits different geometric realizations of the same specification to be assessed
+without matching a single reference shape. Appendix D gives execution and camera settings.
+4.2
+SCORE
+For a valid delivery, Evaluator assigns a holistic integer score J ∈{0, 1, . . . , 100} using one rubric
+shared by all tasks and models. The rubric considers whether the requested equipment is recognizable
+and whether its visible components, main arrangement, and interfaces satisfy the specification. The
+judge records supporting observations, discrepancies, and uncertainties, linking each to a request
+excerpt and a location in the supplied views.
+Reference anchors at 0, 25, 50, 75, and 100 describe progressively greater fulfillment, from no
+meaningful match to a consistent external assembly. They guide interpretation while permitting every
+integer score; components and defect types do not carry fixed point allocations. Thus, the score
+reflects the assembly as a whole rather than a sum of task-specific checks.
+The metric concerns visible external conformity. A normally closed housing does not require an
+unrequested cutaway, whereas an unclear required external connection remains relevant to the visual
+assessment. Appendix E provides the full rubric and evidence requirements; optional geometric
+diagnostics are documented in Appendix F and do not contribute to the main score.
+The reported score includes delivery failures:
+S =
+J,
+valid model delivery,
+0,
+model-output failure after the permitted repair.
+(1)
+Infrastructure and assessment failures are labeled unresolved, not model zeros. The first valid image
+assessment is retained; response validation checks the required fields, score range, and request
+quotations without changing the judge’s score.
+4.3
+STRATIFIED RANDOMIZED ROTATION
+The 1,400 requests are assigned to five fixed, disjoint panels by stratified random sampling. Each
+round contains two category requests from each of the 40 industrial domains, giving 80 category
+requests, and ten complete families from each of the five variant domains, giving 200 variant requests.
+All four cases of a family remain together so that shared structure and requested changes can be
+compared within the same round.
+All generators use the same panel assignment. Each round therefore compares models on an identical
+280 request with the same domain balance, and the five rounds cover the benchmark exactly once.
+Differences between round scores describe sensitivity to task composition. The partition and random
+seed are specified in Appendix E.
+6
+
+
+Preprint
+Table 3: Delivery and visual conformity on the two generation tasks. Delivery is the percentage of
+valid outputs; Score is the mean 0–100 score including model-failure zeros. Overall uses 2:5 task
+weights.
+Category
+Variant
+Overall
+Model
+D
+S
+D
+S
+D
+S
+DeepSeek-V4-Pro
+95.00
+56.00
+97.00
+72.28
+96.43
+67.63
+DeepSeek-V4-Flash
+88.75
+54.10
+94.50
+66.68
+92.86
+63.08
+GLM-5.3
+94.00
+55.30
+86.00
+56.14
+88.29
+55.90
+MiniMax-M3
+92.50
+54.60
+82.00
+52.39
+85.00
+53.02
+4.4
+SCORE AGGREGATION
+We report category and variant means separately. Category scores are averaged within each domain
+and then equally across domains; variant scores are averaged within each four-case family and then
+equally across families. The balanced design makes these equivalent to request-level means within
+each task. All scheduled model outputs, including delivery-failure zeros, remain in the denominator.
+The overall score for round r is
+¯Sr = 2 ¯Scategory,r + 5 ¯Svariant,r
+7
+.
+(2)
+Since the panels have equal sizes, the full-benchmark score is ¯Sfull = 1
+5
+P5
+r=1 ¯Sr.
+Delivery rate reports the fraction of requests yielding valid outputs. We also report a conditional mean
+over delivered outputs to distinguish failures to produce an assembly from low visual conformity
+after delivery.
+5
+EXPERIMENTS
+We compare DeepSeek-V4-Flash, DeepSeek-V4-Pro, and MiniMax-M3, with GPT6—Astra used
+only for image assessment. All generators share Blender 4.4.1, the modeling helpers, rendering
+settings, and visual rubric. Generation uses a 15,000-token limit per request with reasoning disabled.
+Each task permits an initial response and at most one execution-error feedback repair, following the
+feedback principle of Text2CAD-Bench (Wang et al., 2026). The final attempt is evaluated without
+selecting the better of the two outputs. These settings hold across both tasks and all rotation panels.
+In the following text, Pro refers to DeepSeek-V4-Pro, and Flash refers to DeepSeek-V4-Flash.
+5.1
+COMPARISON ACROSS THE TWO TASKS
+Table 3 separates delivery and visual conformity for the two tasks. Pro has the highest overall score
+at 67.63, followed by Flash at 63.08 and MiniMax at 53.02. The corresponding delivery rates are
+96.43%, 92.86%, and 85.00%. Thus, the overall ordering reflects both successful delivery and the
+conformity of the resulting assemblies.
+The two tasks expose different model differences. Category scores occupy a narrow range, from
+54.10 to 56.00, whereas variant scores range from 52.39 to 72.28. Pro and Flash score 16.28 and
+12.58 points higher on variants than on categories; MiniMax scores 2.22 points lower. MiniMax also
+slightly exceeds Pro on categories while falling behind it on variants. Reporting only the overall mean
+would obscure this difference between broad equipment coverage and generation within specified
+assembly families.
+Category and variant tasks differ in equipment coverage and specification structure, so their score
+difference is not a controlled estimate of the benefit of more detailed prompts.
+5.2
+PERFORMANCE ACROSS EQUIPMENT DOMAINS
+Table 4 breaks the variant task into its five equipment domains, reporting delivery alongside score.
+Pro leads in score across all five. Conveyors receive the highest scores for every model: 78.38 for
+7
+
+
+Preprint
+Table 4: Controlled-variant results by equipment domain. Pro refers to DeepSeek-V4-Pro, and
+Flash refers to DeepSeek-V4-Flash. D is delivery rate(%); S is the mean visual score including
+model-failure zeros. Domains have equal weight. Bold denotes the highest score in each row.
+Pro
+Flash
+GLM-5.3
+MiniMax-M3
+Equipment domain
+D
+S
+D
+S
+D
+S
+D
+S
+Electrical enclosures 100.00 67.33
+97.50 58.10 96.00 57.05 100.00
+54.08
+Cooling towers
+100.00 68.98 100.00 63.70 91.00 56.89
+87.50
+54.20
+Conveyors
+97.50 78.38
+97.50 76.70 90.00 68.74
+85.00
+66.83
+Pressure vessels
+95.00 74.10
+85.00 64.13 68.00 41.92
+57.50
+33.88
+Pump skids
+92.50 72.60
+92.50 70.75 85.00 56.10
+80.00
+52.95
+1
+(a) Score CDF
+100
+Mean score
+50
+0
+100
+(b) Task means
+Mean score
+50
+0
+MiniMax-M3
+100
+(c) Delivery means
+Cumulative fraction
+0.5
+0
+0
+Visual score
+50
+deepseek-v4-Pro
+deepseek-v4-Flash
+Category
+Variant
+Overall
+Delivered
+Figure 5: Visual conformity across models. (a) Cumulative score distributions; (b) mean scores for
+the two tasks; (c) means over all outputs and over valid deliveries only. All-output means include
+model-failure zeros. Conditional means use each model’s own delivered subset.
+Pro, 76.70 for Flash, and 66.83 for MiniMax. The Pro–Flash gap is only 1.68 points for conveyors,
+compared with 9.98 points for pressure vessels. Model differences therefore vary substantially across
+equipment groups.
+Pressure vessels produce the largest Pro–MiniMax gap, at 40.23 points. MiniMax delivers only
+57.50% of vessel outputs, compared with 95.00% for Pro and 85.00% for Flash, so the vessel score
+includes a substantial contribution from delivery failures. By contrast, Pro and MiniMax both deliver
+every electrical-enclosure output, yet their scores differ by 13.25 points. This separates two sources
+of difficulty: producing a valid assembly and satisfying its visible requirements. The domain table
+supports these comparisons without attributing the differences to unmeasured geometric properties or
+specific defect types.
+5.3
+SCORE DISTRIBUTION
+Figure 5(a) shows the cumulative score distributions. At a fixed score, a lower curve indicates fewer
+outputs at or below that score. Scores of at least 75 account for 45.36% of Pro outputs, 38.21% of
+Flash outputs, and 24.64% of MiniMax outputs. This descriptive threshold illustrates differences in
+the upper part of the distribution; it is not a pass criterion. Figure 5(b) summarizes the task means,
+making the larger separation on variants visible alongside the similar category scores.
+Conditioning on delivery raises the means to 70.13, 67.93, and 62.37 for Pro, Flash, and MiniMax,
+respectively (Figure 5(c)). The ordering is preserved, but MiniMax’s mean increases by 9.36 points,
+compared with 2.50 for Pro and 4.85 for Flash. Delivery failures therefore account for a larger
+reduction in MiniMax’s overall score. The relation ¯S = d ¯Jdelivered, where d is the delivery fraction,
+makes this contribution explicit. The conditional means describe each model’s successful outputs.
+8
+
+
+Preprint
+Table 5: Completed scores across five shared, disjoint stratified panels, each containing 80 category
+and 200 variant requests. Means include model-failure zeros; Overall uses 2:5 task weights.
+Model
+Task
+Round 1
+Round 2
+Round 3
+Round 4
+Round 5
+Mean
+DeepSeek-V4-Pro
+Category
+53.90
+57.80
+55.35
+58.40
+54.55
+56.00
+Variant
+69.83
+74.33
+71.38
+75.03
+70.81
+72.28
+Overall
+65.28
+69.61
+66.80
+70.28
+66.16
+67.63
+DeepSeek-V4-Flash
+Category
+51.84
+56.20
+53.35
+56.55
+52.56
+54.10
+Variant
+64.53
+68.98
+65.58
+69.13
+65.16
+66.68
+Overall
+60.90
+65.33
+62.09
+65.54
+61.56
+63.08
+GLM-5.3
+Category
+53.05
+57.35
+54.70
+57.50
+53.90
+55.30
+Variant
+53.74
+58.29
+55.39
+58.44
+54.84
+56.14
+Overall
+53.54
+58.02
+55.19
+58.17
+54.57
+55.90
+MiniMax-M3
+Category
+52.10
+56.95
+53.75
+56.70
+53.50
+54.60
+Variant
+49.74
+54.59
+51.49
+54.74
+51.37
+52.39
+Overall
+50.41
+55.26
+52.14
+55.30
+51.98
+53.02
+Table 6: Completed human–judge comparison using 80 requests per model and two independent
+reviewers. MAE and Spearman correlation compare the judge with the mean human score.
+Category
+Variant
+Overall
+Model
+MAE
+ρ
+MAE
+ρ
+MAE
+ρ
+DeepSeek-V4-Pro
+5.41
+0.923
+6.36
+0.872
+5.89
+0.924
+DeepSeek-V4-Flash
+6.31
+0.825
+6.24
+0.847
+6.28
+0.861
+GLM-5.3
+7.09
+0.877
+6.90
+0.884
+6.99
+0.889
+MiniMax-M3
+6.95
+0.893
+6.49
+0.799
+6.72
+0.865
+5.4
+RANDOMIZED ROUNDS
+Table 5 compares models on the five shared panels from Section 4.3, with separate category, variant,
+and weighted overall scores. This layout identifies which task contributes to a model’s round-level
+changes and whether its ordering relative to other models is consistent across panels. The fixed
+domain balance isolates differences among selected categories and families from changes in domain
+proportions. The round-level results are complete and report this variation directly.
+5.5
+HUMAN–JUDGE AGREEMENT
+The completed human-agreement study uses the same 80 requests per generator: one category
+request per industrial domain and ten complete four-case families. Two domain-familiar reviewers
+independently score each valid output from the request and three views using the common 0–100
+rubric, without seeing model identities or GPT6-Astra assessments.
+Table 6 separates the tasks and their combined panel. Mean absolute error compares GPT6-Astra
+with the mean of the two human scores; Spearman correlation measures agreement in output ordering.
+Only outputs with both human ratings and a valid judge assessment enter these statistics; delivery
+failures are recorded separately. The completed measurements quantify agreement between the image
+judge and domain-informed assessments.
+6
+CONCLUSION
+IndustrialCAD-1400 provides 1,400 requests across 40 industrial domains, distinguishing generation
+across 400 equipment categories from controlled variation within 250 assembly families. A shared
+visual-conformity standard and stratified randomized rotation support comparison of industrial
+coverage and external assembly fidelity, with separate reporting for category-based and controlled-
+variant generation. The comparison reveals larger model differences on controlled variants than on
+category-based generation.
+9
+
+
+Preprint
+AI USE
+AI assistants supported manuscript revision, evaluation-code inspection, and figure-script preparation.
+This assistance is separate from the benchmark’s generation models and image judge and did not
+supply experimental results or human ratings. The authors are responsible for the claims, citations,
+artifacts, and experimental records.
+10
+
+
+Preprint
+REFERENCES
+Kamel Alrashedy, Pradyumna Tambwekar, Zulfiqar Haider Zaidi, Megan Langwasser, Wei Xu,
+and Matthew Gombolay. Generating cad code with vision-language models for 3d designs. In
+International Conference on Learning Representations, volume 2025, pages 52236–52262, 2025.
+Yushi Hu, Benlin Liu, Jungo Kasai, Yizhong Wang, Mari Ostendorf, Ranjay Krishna, and Noah A.
+Smith. TIFA: Accurate and interpretable text-to-image faithfulness evaluation with question
+answering. In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV),
+pages 20406–20417, 2023.
+Pradeep Kumar Jayaraman, Joseph G Lambourne, Nishkrit Desai, Karl DD Willis, Aditya Sanghi,
+and Nigel JW Morris. Solidgen: An autoregressive model for direct b-rep synthesis. Transactions
+on Machine Learning Research, 2023.
+Mohammad S Khan, Sankalp Sinha, Talha U Sheikh, Didier Stricker, Sk A Ali, and Muhammad Z
+Afzal. Text2cad: Generating sequential cad designs from beginner-to-expert level text prompts.
+Advances in Neural Information Processing Systems, 37:7552–7579, 2024.
+Sebastian Koch, Albert Matveev, Zhongshi Jiang, Francis Williams, Alexey Artemov, Evgeny Bur-
+naev, Marc Alexa, Denis Zorin, and Daniele Panozzo. Abc: A big cad model dataset for geometric
+deep learning. In 2019 IEEE/CVF conference on computer vision and pattern Recognition (CVPR),
+pages 9593–9603. Ieee, 2019.
+Joseph G. Lambourne, Karl D. D. Willis, Pradeep Kumar Jayaraman, Aditya Sanghi, Peter Meltzer,
+and Hooman Shayani. BRepNet: A topological message passing system for solid models. In
+Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition, pages
+12773–12782, 2021.
+Zhiqiu Lin, Deepak Pathak, Baiqi Li, Jiayao Li, Xide Xia, Graham Neubig, Pengchuan Zhang,
+and Deva Ramanan. Evaluating text-to-visual generation with image-to-text generation. In
+Computer Vision – ECCV 2024, pages 366–384, Cham, 2025. Springer Nature Switzerland. doi:
+10.1007/978-3-031-72673-6 20.
+Dimitrios Mallis, Ahmet Serdar Karadeniz, Sebastian Cavada, Danila Rukhovich, Niki Maria
+Foteinopoulou, Kseniya Cherenkova, Anis Kacem, and Djamila Aouada. CAD-Assistant: Tool-
+augmented VLLMs as generic CAD task solvers. In Proceedings of the IEEE/CVF International
+Conference on Computer Vision, pages 7284–7294, 2025.
+Dimitrios Mallis, Marco Wang, Ahmet Serdar Karadeniz, Elisa Ricci, Anis Kacem, and Djamila
+Aouada. Text-to-cad evaluation with cadtests. arXiv preprint arXiv:2605.07807, 2026.
+Danila Rukhovich, Elona Dupont, Dimitrios Mallis, Kseniya Cherenkova, Anis Kacem, and Djamila
+Aouada. Cad-recode: Reverse engineering cad code from point clouds. In 2025 IEEE/CVF
+International Conference on Computer Vision (ICCV), pages 9801–9811. IEEE, 2025.
+Ari Seff, Yaniv Ovadia, Wenda Zhou, and Ryan P Adams. Sketchgraphs: A large-scale dataset for
+modeling relational geometry in computer-aided design. arXiv preprint arXiv:2007.08506, 2020.
+Liang Wang, Heng Meng, Zekai Xiang, Jin Liu, Pingyi Zhou, Litao Chen, and Yongqiang Tang.
+Text2cad-bench: A benchmark for llm-based text-to-parametric cad generation. arXiv preprint
+arXiv:2605.18430, 2026.
+Ruiyu Wang, Yu Yuan, Shizhao Sun, and Jiang Bian. Text-to-CAD generation through infusing
+visual feedback in large language models. In Proceedings of the 42nd International Conference on
+Machine Learning, volume 267 of Proceedings of Machine Learning Research, pages 65326–65345.
+PMLR, 2025.
+Karl D. D. Willis, Pradeep Kumar Jayaraman, Hang Chu, Yunsheng Tian, Yifei Li, Daniele Grandi,
+Aditya Sanghi, Linh Tran, Joseph G. Lambourne, Armando Solar-Lezama, and Wojciech Matusik.
+JoinABLe: Learning bottom-up assembly of parametric CAD joints. In Proceedings of the
+IEEE/CVF Conference on Computer Vision and Pattern Recognition, pages 15849–15860, 2022.
+11
+
+
+Preprint
+Karl DD Willis, Yewen Pu, Jieliang Luo, Hang Chu, Tao Du, Joseph G Lambourne, Armando Solar-
+Lezama, and Wojciech Matusik. Fusion 360 gallery: A dataset and environment for programmatic
+cad construction from human design sequences. ACM Transactions on Graphics (TOG), 40(4):
+1–24, 2021.
+Rundi Wu, Chang Xiao, and Changxi Zheng. Deepcad: A deep generative network for computer-
+aided design models. In 2021 IEEE/CVF International Conference on Computer Vision (ICCV),
+pages 6752–6762. IEEE, 2021.
+Xiang Xu, Karl DD Willis, Joseph G Lambourne, Chin-Yi Cheng, Pradeep Kumar Jayaraman, and
+Yasutaka Furukawa. Skexgen: Autoregressive generation of cad construction sequences with
+disentangled codebooks. arXiv preprint arXiv:2207.04632, 2022.
+Xiang Xu, Joseph G. Lambourne, Pradeep Kumar Jayaraman, Zhengqing Wang, Karl D. D. Willis,
+and Yasutaka Furukawa. BrepGen: A B-rep generative diffusion model with structured latent
+geometry. ACM Transactions on Graphics, 43(4):1–14, 2024. doi: 10.1145/3658129.
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang, Zhanghao Wu, Yonghao Zhuang,
+Zi Lin, Zhuohan Li, Dacheng Li, Eric Xing, Hao Zhang, Joseph Gonzalez, and Ion Stoica.
+Judging LLM-as-a-judge with MT-Bench and Chatbot Arena. In Advances in Neural Information
+Processing Systems, volume 36, pages 46595–46623. Curran Associates, Inc., 2023. doi: 10.522
+02/075280-2020.
+12
+
+
+Preprint
+A
+INDUSTRIAL DOMAIN COVERAGE
+Table 7: Distribution across forty industrial domains. Counts combine the two tasks; domains with
+210 requests contain ten taxonomy cases and fifty four-case families.
+Industrial domain
+N Industrial domain
+N
+Advanced filtration and membrane
+separation
+10 Material handling and conveying
+210
+Agricultural machinery and farm
+processing
+10 Medical and laboratory equipment
+10
+Compressed air, gas and vacuum systems
+10 Mining and mineral-processing equipment
+10
+Automotive manufacturing and assembly
+10 Mixing, agitation and mass transfer
+10
+Battery manufacturing and testing
+10 Motors, gearboxes and transmission
+10
+Chemical process units
+10 Oil and gas wellhead and gathering
+10
+Electrical enclosures and power distribution 210 Piping, manifolds and process skids
+10
+Energy and renewable-energy equipment
+10 Plastics and rubber processing
+10
+Fire protection and emergency systems
+10 Pneumatic actuators and air preparation
+10
+Foundry, die casting and casting finishing
+10 Process vessels and separators
+210
+Grain, powder and bulk-food processing
+10 Pulp, paper and tissue processing
+10
+Heat transfer and refrigeration equipment
+10 Pumps and pump packages
+210
+HVAC and cooling systems
+210 Rail transport equipment
+10
+Hydraulic power and actuation
+10 Robotics and automation cells
+10
+Hygienic food, beverage and
+pharmaceutical equipment
+10 Safety, access and support structures
+10
+Industrial fittings, joints and flexible
+connections
+10 Semiconductor and cleanroom equipment
+10
+Instrumentation, sensors and inspection
+10 Tanks, hoppers and silos
+10
+Linear motion and positioning
+10 Valves and flow control
+10
+Machine tools and fabrication equipment
+10 Warehouse and packaging logistics
+10
+Marine and port equipment
+10 Water and wastewater treatment
+10
+B
+COVERAGE AND PROVENANCE
+The source registry preserves 87 external source records. The inspected content included document
+mirrors, access challenges and application shells; it did not include native CAD assets.
+The coverage audit identifies 2,000 taxonomy acceptance labels and 2,400 schema-only parameter
+names; neither supplies implicit numerical targets. Canonical specifications contain no hidden
+numerical relation targets.
+Reference assemblies support inspection of task structure and requested parameter changes. They
+do not determine a unique target geometry or substitute for model-output evaluation. Numerical
+validation of reference programs and human agreement with the image judge are distinct forms of
+evidence.
+13
+
+
+Preprint
+C
+REPRESENTATIVE INDUSTRIAL SOURCES
+Table 8: Representative industrial sources, previously inspected content and task-construction context.
+Sources are identified by provider and document title.
+Provider / document
+Inspected type
+Task-construction context
+ABB: library portal
+HTML shell
+Portal pointer; previously inspected application shell
+only.
+Alfa Laval: CAD portal
+HTML page
+Hygienic-equipment portal pointer; no CAD asset
+obtained.
+Pall: filter CAD portal
+HTML page
+Filter-model download page; no CAD asset obtained.
+Xylem: technical drawings
+HTML page
+Pump/drawing index pointer; no CAD asset obtained.
+Siemens: drive configurator
+HTML page
+Configurator description; motor/drive selection context.
+ADNOC: vessel
+specification
+Direct PDF
+Owner specification; nozzle, support and access context.
+AutomationDirect:
+enclosure guide
+Direct PDF
+Enclosure guide; doors, wiring and thermal-layout
+context.
+Grundfos: piping
+connections
+Mirrored PDF
+Grundfos whitepaper via a secondary host; piping
+context.
+Flexco: conveyor handbook
+Direct PDF
+Manufacturer handbook; cleaner, pulley and tensioner
+context.
+NSW Resources: belt
+tensioning
+Direct PDF
+Government MDG 4 (1994); historical tensioning
+guidance.
+Swagelok: CAD resources
+HTML page
+Fitting/drawing portal pointer; no CAD asset obtained.
+D
+BENCHMARK ACCESS AND EVALUATION PROTOCOL
+Release scope.
+The benchmark release comprises the task data and evaluation resources needed
+to compare models under a common protocol. Table 9 specifies its five components. Industrial
+documents are identified by source names (Table 8). Reference assemblies illustrate task structure
+rather than define a unique target geometry: scoring tests the requirements of each request and admits
+alternative valid realizations.
+Table 9: Benchmark release. All resources are versioned together to identify the task set and
+evaluation conditions used in a comparison.
+Resource
+Included content
+Task collection
+All 1,400 requests, identifiers, domain/category/family assignments and evalua-
+tion specifications
+Modeling interface
+Common instructions, unit conventions and geometric primitive helpers
+Evaluation definitions
+Shared 0–100 visual-conformity standard, evidence rules and judge configuration
+Rotation protocol
+Five fixed panel lists, stratification rule and random seed
+Evaluation software
+Execution, standardized rendering, image assessment and score aggregation tools
+Model interface and execution.
+Each model receives the original request and common modeling
+instructions and returns a geometry program. Programs execute in an empty, meter-scale Blender
+scene using primitive helpers without assembly templates. The evaluator itself does not edit source
+code, insert components or correct alignment. A single enclosing code fence may be removed;
+ambiguous multi-block responses are not treated as candidate programs. The evaluator produces the
+saved scene and standardized images, with geometry identity checked across execution, presentation
+setup and saving.
+14
+
+
+Preprint
+Table 10: One common visual-conformity scale for every task. A valid delivered output receives any
+integer from 0 to 100. These reference anchors are neither fixed grades nor additive checks.
+J
+Reference anchor
+0
+No meaningful demonstrated fulfillment of the requested external assembly.
+25
+Rough outline of the requested category; most core external structure is absent or wrong.
+50
+Substantial partial match; a major visible issue or the main external arrangement remains
+unestablished.
+75
+Mostly consistent main assembly; localized deviations or uncertainty concern secondary
+details.
+100
+Consistent requested external assembly, without a substantive visible issue or unresolved
+external requirement.
+Bounded execution feedback.
+Each task allows one initial generation and at most one repair
+when the response cannot form an executable program or the generated geometry fails execution
+or validation. Feedback consists only of the original request, previous response and observed error;
+it excludes hidden checks, scores and reference geometry. The repair uses the same output-token
+limit. Generation attempts and transport recovery are recorded separately. Network or authentication
+failures, low scores and evaluator rendering failures do not trigger an execution-feedback repair. Only
+the final valid delivery receives an image assessment. One bounded transport/format recovery is
+allowed after an invalid attempt; the first valid review is frozen and the budget persists across restarts.
+Interrupted requests with an unknown outcome are not automatically sent again.
+Standardized visual evidence.
+Fixed orthographic front, isometric and top cameras use EEVEE
+rendering at 1024-by-1024 resolution. The front camera lies on −Y , the isometric camera on
++X/ −Y/ + Z, and the top camera on +Z. Geometry is never rotated to improve a view. Each view
+requires at least 0.5% framing margin, at least 2% projected bounding-box area, no border cropping,
+and valid foreground and centering. Geometry projections must lie within the saved frames. The
+blind judge receives only the request, images and rubric.
+E
+VISUAL ASSESSMENT AND STATISTICAL ANALYSIS
+The primary metric is S = GJ, where G indicates valid final delivery and J ∈{0, 1, . . . , 100} is a
+holistic integer visual score. Table 10 provides descriptive reference anchors. The same anchors apply
+to all requests, domains, and generators; no task-specific criterion catalog or additive component
+score enters the metric. Component and geometric measurements are optional diagnostic extensions
+with no contribution to the visual score.
+A blind judge receives the request, front/isometric/top images, and public rubric. It returns an explicit
+equipment-category match, one rating and summary, and request-grounded matching observations,
+visible issues, external uncertainties, and excluded observations. Category match records whether
+the requested equipment identity is established; generic supports or covers alone do not establish it.
+Every observation identifies an exact request excerpt, supplied view, location, and visible evidence.
+Major/minor severity describes significance without fixed penalties or score caps. The anchors do not
+restrict the available integers. Schema, score range, and quoted request evidence are validated; the
+first valid returned score is retained without automatic adjustment.
+Stratified randomized rotation.
+Random seed defines a fixed random partition into five disjoint
+panels. Each panel contains two taxonomy requests from each of 40 domains and ten complete four-
+case families from each of five family domains: 280 requests per panel. All models share the partition;
+five panels cover all 1,400 requests exactly once. Family grouping preserves parameter comparisons.
+The panels characterize task subset variation, rather than repeated-generation variability; camera
+directions remain fixed throughout evaluation.
+Human calibration.
+The completed study uses two independent reviewers and the shared 0–100
+rubric. For an output with both human ratings, their arithmetic mean is compared with its GPT6-Astra
+score using mean absolute error and Spearman correlation. Comparisons use ratings collected before
+15
+
+
+Preprint
+adjudication and include only jointly assessed valid outputs. Delivery failures remain in the request
+accounting but are excluded from image agreement. The resulting summary statistics are reported in
+Table 6.
+F
+MEASUREMENT CONVENTIONS
+Extraction reads evaluated geometry, including beveled curves, and scene units. Presence requires a
+semantic slot bound to nonempty geometry, without certifying shape or connectivity. Lengths use
+fixed body targets in a Z-up frame; circular sections use vertex geometry. Explicit counts include
+numeric topology options. Unsupported or ambiguous decompositions remain unmeasured.
+Conveyor dimensions use the carrying belt. Cabinet bounds exclude hoods and nameplates; door
+angles use physical panel normals relative to the closed front plane, excluding seals, frames, clearance
+envelopes and hardware. Cable-gland counts exclude associated locknuts and fasteners. Motor length
+excludes feet. Manway diameters exclude covers and flanges; nozzle counts exclude auxiliary flanges
+and fasteners. Coil rows count distinct stacked levels, allowing transverse rows for a single-layer
+parallel tube bank, independently of the requested count. Fan diameter uses blade-vertex sweep
+around independently identified vertical hub axes. Cell counts require complete solid divider panels
+across the casing interior. Guard height uses each panel’s or post’s local upright span, including
+inclined conveyors. Every relevant door, motor and rotor is checked; one correct instance cannot
+conceal another incorrect one.
+16
+
+
+Preprint
+Industrial assembly references
+150 families
+Electrical
+power
+HVAC and
+cooling
+Material
+handling
+Process
+vessels
+Pump
+systems
+Figure 6: Reference assemblies from 150 design families across five industrial domains. Each
+three-row band contains 30 families. The gallery covers 60% of the family track and illustrates its
+design diversity.
+17

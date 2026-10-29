@@ -1,0 +1,217 @@
+{
+  "date": "20260930-20261029",
+  "date_label": "2026-09-30 ~ 2026-10-29",
+  "generated_at": "2026-10-29 05:54:15 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2610.15681v1",
+      "route": "20260930-20261029/2610.15681v1-rethinking-human-intent-to-cad-parametric-cad-model-generation-via-cooperative-multi-task-alignment-and-spatial-aware-reinforcement-learning",
+      "title": "Rethinking Human Intent-to-CAD: Parametric CAD Model Generation via Cooperative Multi-Task Alignment and Spatial-Aware Reinforcement Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "由手绘草图与文本意图生成参数化CAD模型",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.17776v1",
+      "route": "20260930-20261029/2610.17776v1-tempfit-panoptic-symbol-spotting-via-template-fitting",
+      "title": "TempFit: Panoptic Symbol Spotting via Template Fitting",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过模板检索与对齐实现CAD图纸全景符号检测",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.19571v2",
+      "route": "20260930-20261029/2610.19571v2-led-bench-a-benchmark-for-large-format-engineering-drawing-understanding",
+      "title": "LED-BENCH: A Benchmark for Large-format Engineering Drawing Understanding",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向大幅面工程图纸问答与复杂推理的基准",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.13466v1",
+      "route": "20260930-20261029/2610.13466v1-a-real-world-cad-segmentation-benchmark-comparing-rule-based-and-learning-based-approaches-through-hole-detection",
+      "title": "A Real-World CAD Segmentation Benchmark: Comparing Rule-Based and Learning-Based Approaches through Hole Detection",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "真实CAD模型中孔等几何特征的识别与分割",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.24451v1",
+      "route": "20260930-20261029/2610.24451v1-assessing-the-cad-capabilities-of-general-purpose-ai-models-a-case-study-of-gpt-6-astra",
+      "title": "Assessing the CAD Capabilities of General-Purpose AI Models: A Case Study of GPT-6 Astra",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "对CAD模型理解、生成与编辑的实证评估",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.24789v1",
+      "route": "20260930-20261029/2610.24789v1-industrialcad-1400-benchmarking-detailed-industrial-assemblies-from-text",
+      "title": "IndustrialCAD-1400: Benchmarking Detailed Industrial Assemblies from Text",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "带明确数值尺寸与接口目标的文本到CAD基准",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.26861v1",
+      "route": "20260930-20261029/2610.26861v1-can-it-actually-work-synthesizing-functional-cad-mechanisms",
+      "title": "Can It Actually Work? Synthesizing Functional CAD Mechanisms",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "LLM智能体依据不完整需求构建并迭代修订CAD机构",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.28836v1",
+      "route": "20260930-20261029/2610.28836v1-sketch2sim-an-end-to-end-modular-framework-for-hand-drawn-circuit-analysis",
+      "title": "Sketch2Sim: an end-to-end modular framework for hand-drawn circuit analysis",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "识别手绘图纸中的电路符号并转换为网表",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.30974v1",
+      "route": "20260930-20261029/2610.30974v1-graphcad-geometry-aware-diffusion-on-edge-adjacency-graphs-for-cad-generation",
+      "title": "GraphCAD: Geometry-Aware Diffusion on Edge-Adjacency Graphs for CAD Generation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "基于边邻接图扩散的CAD边界表示生成建模",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.03622v1",
+      "route": "20260930-20261029/2610.03622v1-cornav-construction-aware-reasoning-for-robot-navigation-on-active-worksites",
+      "title": "CORNAV: Construction-Aware Reasoning for Robot Navigation on Active Worksites",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "以2D CAD图纸和施工蓝图为依据的导航框架",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.04721v1",
+      "route": "20260930-20261029/2610.04721v1-knossos-and-ariadne-benchmarking-and-learning-complete-diagram-topology-extraction-with-vision-language-models",
+      "title": "Knossos and Ariadne: Benchmarking and Learning Complete Diagram Topology Extraction with Vision-Language Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "用视觉语言模型抽取图中全部实体与关系",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.06399v1",
+      "route": "20260930-20261029/2610.06399v1-cvif-a-criticality-driven-visual-intervention-framework-for-geometric-diagram-understanding-in-mllms",
+      "title": "CVIF: A Criticality-Driven Visual Intervention Framework for Geometric Diagram Understanding in MLLMs",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "多模态大模型的几何图形理解与符号-图元关联",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    },
+    {
+      "paper_id": "2610.09127v1",
+      "route": "20260930-20261029/2610.09127v1-cadfather-autonomous-cad-reconstruction-through-coordinated-tool-use",
+      "title": "CADFather: Autonomous CAD Reconstruction through Coordinated Tool Use",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "cad-spatial"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "视觉语言助手从渲染图恢复参数化CAD程序",
+      "first_seen_at": "2026-10-29 05:54:15 UTC",
+      "updated_at": "2026-10-29 05:54:15 UTC"
+    }
+  ]
+}

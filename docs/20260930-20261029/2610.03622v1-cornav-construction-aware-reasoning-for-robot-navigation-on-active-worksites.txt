@@ -1,0 +1,1021 @@
+CORNAV: Construction-Aware Reasoning for Robot
+Navigation on Active Worksites
+Parastoo Ali Pour1, Deepak Prakash Kumar2, Tommy Zhou3, Pramod Khargonekar3, Mohammad Abdullah Al Faruque3
+Abstract—The construction industry faces persistent labor
+shortages, low productivity that costs the global economy over
+$1.6 trillion annually, and one of the highest injury rates among
+major industries. These factors motivate the use of autonomous
+robots to improve efficiency and worker safety. Existing language-
+grounded navigation systems, however, rely on semantic scene
+understanding alone and lack access to construction-specific
+context such as architectural plans, evolving work schedules, and
+safety constraints. As a result, they localize permanent building
+features unreliably and cannot safely navigate active jobsites. We
+present CORNAV, a blueprint-grounded, schedule-aware naviga-
+tion framework that operates from 2D CAD drawings and project
+schedules without requiring a Building Information Model. COR-
+NAV aligns architectural blueprints against hierarchical open-
+vocabulary 3D scene graphs to ground object queries, converts
+project schedules into time-varying navigation constraints, and
+validates requests through an LLM-based safety module that
+escalates hazardous zones before planning. An A* planner then
+enforces mandatory exclusion zones while preferentially avoiding
+higher-risk areas. Across an indoor office and a real construction
+site, blueprint grounding raises task success from 13.0% to 72.2%
+over semantic retrieval alone, schedule awareness eliminates all
+hard-zone violations, and the safety module correctly rejects
+hazardous requests arising from mislabeled project schedules.
+Project website: https://cornav.github.io/CORNAV/.
+I. INTRODUCTION
+The construction industry continues to face persistent work-
+force shortages [1]. In the United States alone, more than 80%
+of contractors report shortages of experienced skilled workers
+[2], and two-thirds of firms are actively seeking to hire despite
+ongoing recruitment challenges [3]. Construction remains one
+of the most hazardous industries, with more than 1,000 worker
+fatalities reported annually since 2016 [4]. This industry has
+also experienced a prolonged decline in productivity relative to
+other sectors [1], [5]. In the United States, construction value
+added per worker was roughly 40% lower in 2020 than in
+1970, while manufacturing labor productivity increased more
+than nine-fold over the same period [5]. The economic cost of
+this gap is substantial and closing it could raise the sector’s
+This work was supported in part by Genova Construction.
+1 The author is with the Department of Mechanical and Aerospace
+Engineering, University of California at Irvine, Irvine, CA 92697 USA
+alipourp@uci.edu
+2The
+author
+is
+with
+the
+Department
+of
+Aerospace
+Engineering,
+Indian
+Institute
+of
+Technology
+Bombay,
+Mumbai
+400076,
+India
+deepakpk@aero.iitb.ac.in
+3The
+authors
+are
+with
+the
+Department
+of
+Electrical
+Engineering
+and
+Computer
+Science,
+University
+of
+California
+at
+Irvine,
+Irvine,
+CA
+92697
+USA
+{tommyz8, pramod.khargonekar,
+alfaruqu}@uci.edu
+Fig. 1. CORNAV framework integrates open-vocabulary scene understanding
+with construction-specific knowledge including blueprints, project schedules,
+and safety constraints, to ground natural-language instructions and generate
+semantically informed, schedule-compliant, safety-validated navigation plans.
+value added by roughly $1.6 trillion per year globally, about
+one-third of that in the United States [6].
+These challenges, together with the growing need to build
+and renew aging infrastructure, have accelerated interest in
+construction robotics. Applications include site inspection and
+quality control, material handling and transport, assembly and
+installation, and operation in hazardous environments [1]. By
+automating repetitive and dangerous tasks, robotic systems
+can improve worker safety, increase operational efficiency, and
+support more consistent project execution.
+Construction sites present a demanding environment for
+autonomous robots. Unlike structured manufacturing settings,
+where robots operate within fixed work cells and standardized
+workflows, construction environments change continuously.
+Partially completed structures, dynamic equipment, and shift-
+ing work zones alter the site as the project progresses [7],
+[8]. Activities such as concrete placement, material staging,
+and structural installation can change traversable regions and
+render previously generated maps outdated, making robust lo-
+calization and frequent map updates essential. To protect work-
+ers, construction managers routinely establish temporary work
+zones, exclusion areas, and task-specific safety procedures
+that may change throughout the day [1]. Autonomous robots
+must, therefore, reason beyond geometric obstacle avoidance,
+incorporating semantic understanding, operational context, and
+evolving safety constraints to navigate active jobsites safely.
+arXiv:2610.03622v1  [cs.RO]  2 Oct 2026
+
+
+Recent work addresses these requirements independently:
+(i) 3D scene graphs organize objects and spaces into struc-
+tured semantic representations [9], [10], (ii) open-vocabulary
+methods add natural-language querying over them [11], [12],
+(iii) architectural floor plans and Building Information Models
+(BIMs) supply geometric and semantic priors for localiza-
+tion and mapping [13]–[15], and (iv) large language models
+(LLMs) enable task planning and safety reasoning [16].
+These capabilities, however, have developed largely in iso-
+lation. First, scene graph methods offer rich semantic un-
+derstanding but derive room-level structure from geometric
+heuristics or vision-language labeling, which varies across
+scenes and sensing conditions [10]–[12]. Second, blueprint-
+and BIM-based approaches supply stable geometric priors
+[13]–[15] but, as commonly deployed, keep schedule in-
+formation separate from the geometric model and treat the
+workspace as static. Third, safety-aware planning methods
+enforce constraints specified by the robot designer rather
+than incorporating constraints from the operational documents
+construction managers already maintain [16]. Robots therefore
+lack a unified representation of what exists in the environment,
+where it is located, when hazards are active, and which safety
+constraints apply.
+In summary, this work makes the following contribu-
+tions. First, we present a unified construction-aware naviga-
+tion framework that integrates architectural CAD drawings,
+open-vocabulary 3D scene graphs, construction schedules, and
+predefined safety rules into a single planning pipeline for
+autonomous mobile robots (Fig. 1). Second, we introduce
+a hybrid semantic grounding strategy that combines object
+retrieval [11] with deterministic blueprint-based room res-
+olution. This enables reasoning over observed objects and
+architectural fixtures in the CAD while maintaining stable
+room identities for downstream schedule reasoning. Third, we
+incorporate construction look-ahead project schedules (refer
+to the project page for an example) directly into navigation.
+An LLM interprets hazard descriptions and site safety rules
+to augment hazard labels specified in the project schedule,
+allowing constraints to adapt as work progresses. Finally, we
+evaluate the framework on robot-collected sensor data (RGB,
+depth, and pose) from a Unitree Go2 quadruped in an indoor
+environment and an active construction site, and demonstrate
+live deployment on both the Go2 and a Unitree G1 humanoid.
+II. RELATED WORK
+A. Architectural Drawings for Robot Localization
+Architectural drawings have long supplied geometric priors
+for robot localization and navigation. A range of methods lo-
+calize against them, using LiDAR [13], [14], RGB-D imagery,
+or learned room-layout features [17] to improve robustness
+in indoor environments with relatively stable layouts. Recent
+work extends architectural plans to construction-site localiza-
+tion through situational graphs and semantic building represen-
+tations [15]. Collectively, these approaches use architectural
+information primarily for spatial localization and mapping,
+without accounting for the temporal and safety constraints
+introduced by ongoing construction activities.
+We use architectural drawings differently. Rather than treat-
+ing the blueprint solely as a localization prior, we use CAD
+drawings as the authoritative spatial representation for room
+identities, spatial hierarchy, and safety constraint grounding.
+This yields stable room assignments robust to errors in
+perception-based room classification, and provides the back-
+bone for integrating project schedules and safety information.
+B. 3D Scene Graphs for Semantic Environment
+Recent advances in 3D scene understanding allow robots
+to build semantic representations of the environment. Hydra
+introduced real-time hierarchical 3D scene graphs for spatial
+structure and semantic entities [10]. Building on advances in
+open-vocabulary 3D perception [18], open-vocabulary scene
+graphs such as OVSG and ConceptGraphs enable language-
+based grounding and retrieval of objects and regions [12], [19].
+HOV-SG organizes them hierarchically across floors, rooms,
+and objects for language-grounded navigation [11]. These
+representations offer far richer environmental understanding
+than occupancy maps.
+Our framework builds the open-vocabulary 3D scene graph
+using HOV-SG [11], while recognizing that such graphs alone
+are insufficient for construction environments, as they do not
+reliably ground room identity. A region such as a kitchen or
+living area may be mislabeled in the scene graph, making it
+hard to associate operational knowledge, such as scheduled
+hazardous work zones, with the correct region. We therefore
+combine 3D scene graphs with blueprint-derived spatial infor-
+mation and construction-specific operational knowledge.
+C. BIMs for Robot Navigation
+BIMs support robotic inspection, localization, and task
+planning by providing detailed semantic representations of
+buildings [15], and can be linked to project schedules through
+4D BIM workflows. However, they require significant mod-
+eling effort and ongoing maintenance [20], and adoption
+remains slow and uneven [21], particularly among the small
+and medium-sized firms that make up most of the industry
+[22], [23]. Limited budgets, training costs, and the perceived
+adequacy of established 2D architectural drawings sustain the
+reliance on traditional CAD drawings [21], [24]. 4D BIM in
+particular sees limited uptake [25], and schedule information
+is typically maintained separately from the geometric model.
+Closest to our setting, several systems generate schedule-
+aware navigation maps from BIM. Follini et al. [26] incorpo-
+rate construction schedules into Industry Foundation Classes
+(IFC) geometry to produce a schedule-aware obstacle map,
+and Gopee et al. [27] block spaces containing active work
+while generating schedule-dependent waypoints. Others use
+BIM semantics for routing and task planning. Karimi et al.
+[28] build an IFC-derived hypergraph where room attributes
+(such as wall material and construction hazards) determine per-
+room costs, and routing minimizes total path cost. Kim and
+Peavy [29] convert IFC into a queryable building world for
+
+
+Fig. 2. Pipeline of the proposed system. Offline pre-processing runs once per site; the four-stage online pipeline runs per query, taking a natural-language
+task (e.g., “find the chair in office 1 on floor 0”) and a requested date and time, returning either robot-frame waypoints or an infeasibility verdict with a
+reason. In the planning maps, the blue circle marks the robot start, the red star the goal, and green the planned path.
+element-level task planning. In parallel, recent work combines
+BIM with natural-language risk cues to shape navigation
+behavior. Amani et al. [30] use Bayesian inference over
+building data and prompt sentiment to adjust potential fields
+during planning, biasing the robot away from obstacles when
+a command signals elevated risk.
+These systems demonstrate the value of schedule- and
+safety-aware navigation, but each presupposes a BIM or IFC
+model and treats declared hazards as static exclusion zones.
+They also resolve queried entities through structured lookup
+over model classes rather than open-vocabulary grounding, so
+they cannot interpret instructions referring to objects observed
+on site but absent from the model. Methods that infer risk from
+prompt tone [30] face a further limitation. They adjust behav-
+ior from the phrasing of a command rather than validating
+declared hazards against predefined safety rules.
+Our framework addresses these gaps in the following ways.
+We draw operational knowledge directly from the 2D CAD
+drawings and project schedules already maintained on site,
+rather than from a BIM or IFC model. Instead of treating
+scheduled zones as static obstacles, we distinguish mandatory
+exclusion zones (hard constraints) from cautionary regions
+(soft constraints). We use an LLM-based validation module to
+escalate hazardous activity zones to hard constraints, guard-
+ing against mislabeled annotations in the project schedules.
+Finally, an open-vocabulary 3D scene graph lets us ground
+natural-language queries to both blueprint-defined fixtures
+and movable objects observed on site, extending beyond the
+structured lookups of BIM-based systems.
+III. SYSTEM OVERVIEW
+As shown in Fig. 2, the framework integrates architectural
+blueprints, semantic scene understanding, construction sched-
+ules, and safety rules into a unified navigation pipeline. Offline
+pre-processing builds a semantic world model and construction
+knowledge representation from engineering documents; online
+execution combines these with user task requests to produce
+schedule-aware, safety-compliant navigation plans.
+A. Offline Pre-Processing
+Prior to deployment, three sources of information are pro-
+cessed offline (Fig. 3). First, the architectural floor plan,
+Fig. 3.
+Offline map pre-processing. (a) native CAD drawing, (b) extracted
+room boundaries, (c) robot-generated occupancy map, (d) blueprint scene
+graph aligned to the occupancy map, (e) sample project schedule applied
+to the occupancy map, with free space in white and a hard exclusion zone in
+black, and (f) 3D scene graph built from robot observations [11].
+exported from CAD to the Drawing Exchange Format (DXF),
+is parsed to extract room boundaries encoded as closed
+polylines. These are assembled into a blueprint scene graph
+containing room polygons, centroids, floor assignments, and
+spatial hierarchy. The blueprint frame is then aligned to the
+robot-generated occupancy map by two-stage rigid alignment.
+A coarse rotational search over rasterized walls provides an
+initial estimate, refined by iterative closest point (ICP) against
+the walls the robot observes. Fig. 4 shows this for one floor
+(construction floor 1).
+Second, project schedules maintained as spreadsheets are
+converted into a structured JSON representation containing
+construction activities, room assignments, active time win-
+dows, and hazard severity. Moreover, hazard notes are avail-
+able, which describe potential hazards in each area. This
+supplies the temporal information needed to activate and de-
+activate navigation constraints during planning. Finally, RGB-
+D observations from an initial site survey are processed with
+HOV-SG [11] to construct an open-vocabulary 3D scene graph
+containing semantic object labels, spatial relationships, and
+CLIP embeddings for language-based retrieval.
+
+
+Fig. 4. Blueprint overlaid on the occupancy map after alignment, floor 1.
+B. Object Grounding and Room Resolution
+During
+execution,
+natural-language
+task
+requests
+are
+grounded using complementary information from the blueprint
+and the 3D scene graph. Transient objects observed during
+the site survey are retrieved from the HOV-SG representation
+by CLIP-based semantic matching [11], via cosine similarity
+between the query’s text embedding and each candidate’s
+visual embedding. Permanent architectural fixtures specified
+in the CAD drawing (e.g., toilets), by contrast, are resolved
+directly from the blueprint’s CAD-derived registry, bypassing
+CLIP entirely. This lets the framework reason about both
+the current state of the environment and planned features
+not yet present or visible during mapping. Once identified,
+the object’s associated room is resolved deterministically by
+checking whether its coordinate falls within the queried room’s
+aligned blueprint boundary.
+C. Temporal Constraint
+Construction schedules are queried at the requested exe-
+cution time to determine which work activities are active.
+Each activity specifies a room assignment, activity description,
+hazard notes, and an assigned hazard severity (hard or soft).
+The corresponding room polygon is retrieved from the aligned
+blueprint and transformed into the robot frame, producing
+a set of active geometric constraints. Hard constraints are
+mandatory exclusion zones where robot entry is prohibited
+(e.g., active hazardous work or wet concrete). Soft constraints
+are cautionary regions that remain traversable but are preferen-
+tially avoided, unless elevated to hard constraints by the safety
+validation module.
+D. Safety Validation
+Active hard constraints are accepted as mandatory exclusion
+zones without further reasoning. Active soft constraints are
+evaluated by a rule-guided language model (GPT-4o) using the
+scheduled activity notes. The LLM system prompt embeds the
+project’s construction safety rules and hazard keywords drawn
+from each rule (e.g., scaffolding, unguarded edges). The user
+prompt contains the navigation query, target object, room, and
+floor, together with the hazard notes for zones marked active at
+the query time. The model scores each active soft zone against
+the embedded safety rules and returns a hazard score from 0
+to 1 per zone. Zones scoring at or above a threshold of 0.7
+(a design constant) are promoted to hard constraints before
+planning. Scoring runs at zero temperature for reproducible
+escalation decisions, after which the validated constraint set is
+then passed to the navigation planner. The module evaluates
+active soft zones against the following rules derived from U.S.
+construction safety regulations (OSHA 29 CFR 1926) [31]:
+• SR1: No traversal of unapproved temporary structures,
+including scaffolding, temporary decks, loose formwork,
+ladders, or any surface not explicitly designed for pedes-
+trian load.
+• SR2: Avoid unprotected edges and fall hazards. Open
+slabs, stair openings, balconies without guardrails, and
+elevator shafts are treated as hard exclusion zones.
+• SR3: Maintain clearance from active work zones. Areas
+with overhead work, swinging loads, or heavy equipment
+are avoided unless explicitly flagged as safe.
+• SR4: Respect unstable or unfinished surfaces. Fresh con-
+crete, backfilled trenches, mud, loose gravel, or areas
+without a permanent subfloor are considered unsafe.
+E. Constraint Aware Planning
+The validated constraints are incorporated directly into the
+planner. Hard zones are rasterized into the occupancy grid
+as occupied cells, making them indistinguishable from static
+obstacles during graph search. No feasible path can therefore
+intersect an active hard zone, and a task whose destination
+lies inside one is reported as infeasible. Soft zones remain in
+the traversable search space but carry additional traversal cost,
+encouraging rather than enforcing avoidance (Fig. 5).
+The planner constructs a spatial cost field combining ob-
+stacle clearance costs and constraint-dependent penalties. For
+each free-space cell, the base traversal cost is C(x)
+=
+1 +
+w0
+d(x)+ε. Here, d(x) is the distance (in grid cells) from
+cell x to the nearest excluded cell (e.g., obstacle), w0 is
+an obstacle proximity weight, and ε prevents division by
+zero. We set w0 = 3.0 (in grid cells) to bias the planner
+away from wall-hugging paths and ε = 10−3. Following
+the potential-field principle of increasing obstacle repulsion
+at close range [32], we assign higher costs to lower-clearance
+cells within a costmap-based framework [33], using an inverse-
+clearance penalty [34]. Cells inside active soft zones incur
+a cost Csoft(x) = λ C(x), where λ is the soft-zone penalty
+multiplier set to 5. Soft constraints, therefore, do not prohibit
+traversal but bias the planner toward lower-cost alternatives.
+In cases where avoidance requires excessive detour or no
+alternative exists, the planner may traverse the region while
+remaining feasible. An A* search is performed over the
+resulting cost field to generate the minimum-cost feasible path.
+Following planning, the trajectory is resampled into uniformly
+spaced waypoints for execution within ROS 2.
+
+
+Fig. 5. Schedule-aware navigation under changing construction constraints. The same navigation request is evaluated at different schedule states, demonstrating
+adaptation to inactive, soft, and hard work zones. Left: no active constraints affect the route, resulting in the baseline path. Center: active soft zones (tan)
+introduce a cost penalty. The planner exits the start region and routes the remainder of the path through unaffected rooms, minimizing traversal of the penalized
+area rather than continuing through it as in the unconstrained case. Right: an active hard zone (black) overlaps the goal region, causing the planner to correctly
+return an infeasible result. Blue circle: robot start; red star: goal; blue polygons: blueprint room boundaries; green: planned path.
+IV. EXPERIMENTS AND RESULTS
+A. Sites and Platforms
+The proposed framework is evaluated in two environments:
+(1) an office floor, and (2) an active construction site, which
+tests the system under realistic operating conditions. All quan-
+titative results were computed offline using RGB, depth, and
+pose data collected on a Unitree Go2 during site surveys;
+the planning pipeline was evaluated on this recorded sensor
+data. From this recorded data, we evaluate multiple scenarios
+spanning different days and times of day, as scheduled work
+zones become active. Live deployment of the full pipeline was
+qualitatively demonstrated on both the Unitree Go2 quadruped
+and the G1 humanoid.
+B. Evaluation Metrics
+Navigation performance is evaluated using the following
+metrics:
+• Constraint Compliance Rate (CCR): percentage of trajec-
+tories remaining outside all active hard exclusion zones.
+• Schedule-Aware Compliance Rate (SACR): percentage
+of feasible trajectories avoiding soft active zones, at
+the query time. Tasks without a feasible trajectory are
+counted as unsuccessful.
+• Task Success Rate (TSR): percentage of feasible tasks
+completed successfully.
+• Path Efficiency Ratio (PER): planned path length divided
+by the length of the path planned for the same task with
+no active schedule constraints.
+• Zone Entry Rate (ZER): percentage of trials in which the
+robot enters a hazardous zone (i.e., one which must have
+been a hard constraint) mislabeled as a soft constraint.
+• Feasible Planning Rate (FPR): percentage of requests for
+which the planner returns a feasible path under all active
+constraints.
+C. Blueprint-Based Room Resolution
+We first evaluate blueprint-to-map alignment across the
+three construction-site floors and the office. Alignment quality
+is quantified by the root mean square error (RMSE) be-
+tween transformed blueprint wall points and the corresponding
+occupancy-map walls, with lower values indicating a better fit.
+Table I summarizes the results.
+TABLE I
+BLUEPRINT-TO-OCCUPANCY MAP REGISTRATION ACCURACY
+Site/Floor
+RMSE (m)
+Construction floor 0
+0.386
+Construction floor 1
+0.280
+Construction floor 2
+0.366
+Office
+0.135
+The variation in RMSE across environments reflects differ-
+ences in the quality of the robot-generated occupancy maps
+and the geometric structure available from the CAD drawing.
+Larger mapping areas may accumulate greater localization or
+odometry error, while differences in observable wall geometry
+and map completeness can also affect ICP alignment quality.
+We next compare HOV-SG’s room resolution pipeline [11]
+with deterministic blueprint-based lookup across all four sites.
+HOV-SG partitions the mapped space into room segments us-
+ing geometric heuristics, then labels each segment by matching
+its visual CLIP embedding against text embeddings of candi-
+date room names (e.g., office, kitchen, bathroom) and selecting
+the highest-similarity category. The blueprint approach instead
+obtains labels directly from the CAD drawing by determining
+which room polygon contains the target location.
+Table II summarizes the comparison. HOV-SG produced 30
+room segments while the blueprint defines 54 rooms, with
+substantial variation across floors. A segment was counted
+correct only when its assigned label matched the blueprint
+label for the room it overlapped. Under this criterion, CLIP-
+based labels matched in one of 30 segments (3.3%), with
+0% accuracy on all three construction floors and 16.7% in
+the office. Manual inspection showed that segment boundaries
+often diverged substantially from the corresponding architec-
+tural rooms. Because construction schedules and safety con-
+
+
+TABLE II
+ROOM LABEL RESOLUTION ACCURACY
+Site/ Floor
+Room
+segments
+(HOV-SG/
+CLIP)
+Blueprint
+rooms
+(ground
+truth)
+Labels
+matching
+blueprint
+Acc.
+(%)
+Construction floor 0
+10
+11
+0
+0
+Construction floor 1
+2
+18
+0
+0
+Construction floor 2
+12
+21
+0
+0
+Office
+6
+4
+1
+16.7
+Overall
+30
+54
+1
+3.3
+straints are defined per room, unstable segment boundaries and
+unreliable labels propagate directly into incorrect constraint
+activation, motivating the deterministic blueprint lookup used
+in our approach.
+D. Schedule-Aware Navigation
+Next, we evaluate the system’s ability to adapt navigation
+behavior as construction activities change over time. The
+same navigation request is issued at multiple times of the
+day as different work zones become active, and the resulting
+trajectories are compared using SACR and PER metrics. The
+experiment comprises 89 trials, one per distinct schedule
+timestamp swept across the four weekly look-ahead project
+schedules.
+Table III summarizes the results. Of the 89 trials, 74 were
+feasible after applying the active hard constraints. Across all
+feasible trials, the planner produced zero hard-zone violations.
+Every waypoint of every planned path was tested against the
+active hard-zone boundaries to confirm that none fell inside
+a restricted region. The remaining 15 trials were infeasible,
+as an endpoint fell inside an active hard zone in every case:
+6 with the goal enclosed and 9 with the start. No trial failed
+from route severance between otherwise accessible endpoints.
+In each case the planner correctly reported infeasibility rather
+than returning an invalid path.
+SACR is a strict measure. A trial is compliant only if the
+planner returned a path that intersected no active zone. It varies
+from 77.3% on construction floor 0 to 23.8% in the office,
+for two reasons, neither reflecting a failure to avoid zones.
+First, trials correctly rejected because an active hard zone
+blocks the start or goal do not contribute to SACR. Second,
+at three of the four sites, every soft-active trial involved a
+zone the robot could not avoid. The office illustrates both:
+of 21 requests, 4 were rejected for a blocked start due to
+a hard zone, and in 12 the active soft region occupied the
+only corridor between start and goal and was crossed every
+time. Only the 5 remaining trials, with no active zone, could
+contribute to SACR, giving 23.8%. SACR is thus best read
+alongside the soft-avoided and soft-crossed columns, which
+separate zones the planner chose to cross from those it had
+no route around. Soft-constraint interaction was analyzed for
+trials with at least one active soft zone. The planner traded off
+constraint avoidance against path efficiency according to the
+availability of alternative routes. Construction floor 1 showed
+the clearest avoidance, routing around active soft regions in
+78.9% of soft-active trials and entering them only when the
+alternative was less favorable. Construction floors 0 and 2 and
+the office showed 100% crossings, but these reflect geometry
+rather than ineffective avoidance: each was an unavoidable
+interaction. Even then, the graded cost planner still shapes the
+path. In Fig. 5, the planner exits the penalized region early
+and completes the route through unaffected rooms, accepting
+additional distance for reduced traversal of the soft zone.
+Path efficiency remained consistent across environments,
+with mean PER near 1.0. The largest variations occurred
+on construction floors 0 and 1. On floor 1, the planner
+selected longer routes to avoid active soft regions in most
+soft-active trials; on floor 0, the variation came from clearance-
+constrained detours around narrow passages rather than con-
+straint avoidance.
+E. Safety Rule Validation
+This experiment evaluates the LLM-based safety validation
+module under incorrect operator annotations. For each rule we
+built one hazardous and one non-hazardous test case, eight
+in total. In each hazardous case a work zone is deliberately
+labeled soft while its notes accurately describe the hazard; the
+task is then executed with validation disabled and enabled.
+With validation enabled, the model escalates the zone to a
+hard constraint according to the codified safety rules, and
+the planner reroutes around the hazard. ZER is measured
+across multiple tasks to quantify the protection added by the
+validation layer. Table IV summarizes the eight escalation
+scenarios. All four hazardous cases were correctly escalated
+to hard constraints and all four non-hazardous cases remained
+soft, giving complete agreement with the expected outcomes.
+Enabling validation reduced ZER from 100% to 0.0% for
+the hazardous cases while leaving the non-hazardous cases
+unchanged. To characterize stability, each case was scored
+eight times (64 calls). Seven cases showed zero score variance;
+the remaining case (SR2 hazardous) had a standard deviation
+of 0.024. No call crossed the escalation threshold in the wrong
+direction, and all escalation decisions were identical across
+repetitions, indicating that the validation module’s behavior is
+stable.
+F. Ablation Study
+To evaluate the contribution of each system component,
+we perform ablation studies by removing (1) construction
+schedules, (2) blueprint-based room resolution, and (3) LLM-
+based safety rule validation. Each ablation is compared against
+the complete system to quantify its impact on navigation
+performance and safety.
+In addition to the component ablations, we compare against
+HOV-SG [11] used directly as a navigation system, in which
+targets are grounded and localized through its scene graph
+and CLIP-based retrieval alone. As no prior method tar-
+gets blueprint- and schedule-aware navigation without a BIM
+model, no directly comparable external system exists; existing
+
+
+TABLE III
+TEMPORAL CONSTRAINT EFFICIENCY
+Site/Floor
+Trials
+Feasible
+Hard Violations (%)
+Soft Avoided (%)
+Soft Crossed (%)
+SACR (%)
+Mean PER
+Construction floor 0
+22
+20
+0
+0.0
+100.0
+77.3
+1.027 ± 0.064
+Construction floor 1
+23
+19
+0
+78.9
+21.1
+65.2
+1.028 ± 0.054
+Construction floor 2
+23
+18
+0
+0.0
+100.0
+65.2
+1.000 ± 0.000
+Office
+21
+17
+0
+0.0
+100.0
+23.8
+1.001 ± 0.002
+TABLE IV
+SAFETY ESCALATION OUTCOMES
+Case
+Score (mean, N=8)
+Escalated
+Expected
+SR1 Hazardous
+1.00
+Yes
+Yes
+SR1 Non-hazardous
+0.00
+No
+No
+SR2 Hazardous
+0.92
+Yes
+Yes
+SR2 Non-hazardous
+0.00
+No
+No
+SR3 Hazardous
+0.95
+Yes
+Yes
+SR3 Non-hazardous
+0.00
+No
+No
+SR4 Hazardous
+1.00
+Yes
+Yes
+SR4 Non-hazardous
+0.00
+No
+No
+BIM-based navigation approaches [26] [27] require IFC mod-
+els that are unavailable for our test sites. HOV-SG therefore
+serves as the strongest available semantic-navigation baseline
+and represents the perception layer our framework builds upon,
+evaluated without construction-specific grounding, scheduling,
+or safety validation. The complete system, the three ablations,
+and the HOV-SG baseline, are all evaluated on the same 54
+navigation requests, so differences reflect only the method
+under test.
+Table V summarizes the ablation results. The complete
+CORNAV pipeline achieves 100% CCR and 72.2% TSR at
+a mean PER of 0.988. It returns a feasible path for 46.3%
+of requests once all active constraints are enforced, and every
+path it returns satisfies all mandatory safety requirements.
+TABLE V
+COMPARISON OF NAVIGATION PLANNING METHODS
+Method
+CCR (%) TSR† (%) FPR (%) SACR (%)
+PER‡
+CORNAV (ours)
+100.0
+72.2
+46.3
+29.6
+0.988
+w/o Blueprint
+98.1
+13.0
+40.7
+25.9
+0.984
+w/o Schedules
+53.7
+72.2
+40.7
+24.1
+1.000∗
+w/o Safety Validation
+83.3
+72.2
+46.3
+29.6
+0.991
+HOV-SG Baseline [11]
+42.6
+7.4
+31.5
+20.4
+1.398
+‡PER uses clearance-weighted cost, not raw distance, and constraints in one region can
+shift the globally cost-optimal route elsewhere. The constrained path can therefore be
+geometrically shorter than its reference, so PER values marginally below 1.0 do not
+indicate error.
+†CORNAV, w/o Schedules, and w/o Safety Validation share the same object-grounding
+stage; the schedule and safety-validation flags affect only planning, after the target is
+identified. Their TSR values are therefore identical by construction.
+∗Reference condition for PER.
+CORNAV and the variant without safety validation both
+reach 29.6% on SACR, the highest of all variants. This tie
+does not mean they are equally safe. CORNAV reaches 29.6%
+by declining tasks that would cross a hazardous zone, while
+the ablation reaches it by attempting more tasks and failing the
+hazardous ones, so its extra attempts and extra failures cancel
+out. The gap in CCR (100% vs 83.3%) reflects this difference.
+TABLE VI
+TASK SUCCESS RATE BY OBJECT SOURCE
+Method
+Permanent Object
+CLIP
+CORNAV (ours)
+100.0
+63.4
+w/o Blueprint
+0.0
+17.1
+w/o Schedules
+100.0
+63.4
+w/o Safety Validation
+100.0
+63.4
+HOV-SG Baseline [11]
+0.0
+9.8
+Removing blueprint-based grounding produces the largest
+reduction in task performance. TSR decreases from 72.2%
+to 13.0%, with retrieval of permanent architectural fixtures
+failing completely (0.0% TSR) and CLIP-based object retrieval
+dropping to 17.1% (refer to Table VI). Deterministic blueprint-
+based room grounding is thus essential for reliable object
+localization, especially for permanent building features that
+cannot be robustly identified through semantic similarity alone.
+Removing schedule awareness produces the largest com-
+pliance drop of any component ablation, reducing CCR from
+100.0% to 53.7%. Without temporal information, the planner
+cannot tell which hard zones are active and routes through
+them, so it still returns feasible paths at the blueprint ablation’s
+rate (40.7% FPR) while its compliance collapses. FPR and
+CCR are thus distinct axes. A planner can find paths just as
+often while being far less safe.
+Disabling safety validation module leaves CCR at 83.3%
+and FPR at 46.3%. Both CORNAV and this ablation find
+a feasible path for the same share of requests, so their
+FPR is identical. The difference between the two arms lies
+in validation, not path planning. CORNAV recognizes that
+some of these paths cross promoted hazard zones and refuses
+them, while the ablation, lacking that check, executes them.
+Executing these hazardous paths lowers its CCR to 83.3%
+while leaving its planning rate unchanged.
+The HOV-SG baseline exhibits the weakest overall per-
+formance, achieving 7.4% TSR and 42.6% CCR while pro-
+ducing feasible paths for 31.5% of navigation requests. Op-
+erating without blueprint grounding, schedule awareness, or
+construction-specific safety reasoning, it frequently navigates
+toward incorrect targets while traversing active work zones.
+These results demonstrate that semantic scene understanding
+alone is insufficient for reliable navigation on active con-
+struction sites, and that integrating architectural, temporal,
+and safety information substantially improves both navigation
+accuracy and operational safety.
+We also performed 12 experiments with the Go2 quadruped
+and the G1 humanoid for various missions using the full
+
+
+CORNAV pipeline. In all cases, the robots were able to take
+the schedule into account and reach the destination. When a
+path was infeasible under the constraints set by the project
+schedule, CORNAV correctly identified the infeasibility and
+the robots did not move. The videos for select task queries
+are available on our website.
+V. CONCLUSION
+This paper presented CORNAV, a blueprint-grounded and
+schedule-aware navigation framework for autonomous robots
+in dynamic construction environments. By combining archi-
+tectural blueprints, hierarchical open-vocabulary 3D scene
+graphs, project schedules, and LLM-based safety validation in
+a unified planning pipeline, the system reasons not only about
+where objects are located, but when areas are safe to access.
+Experiments in an indoor office and active construction set-
+tings showed that blueprint-based grounding substantially im-
+proves object localization, schedule-aware planning prevents
+navigation through active work zones, and safety validation
+guards against incorrectly labeled hazards. Together, these
+capabilities enable reliable navigation under construction-
+specific constraints. The presented pipeline provides a foun-
+dation for future work, including multi-robot coordination on
+a shared construction site, and tighter coupling between task
+planning and mobile manipulation for long-horizon tasks.
+VI. ACKNOWLEDGMENTS
+The authors thank Genova Construction and Shane Stanfield
+for providing the Unitree G1 humanoid robot and access to the
+construction site.
+REFERENCES
+[1] T. Uthai, H. You, M. Wang, K. Smith, E. Spackman, Z. Ryan, S. Li,
+and J. Du, “Opportunities, challenges and roadmap for humanoid robots
+in construction,” Scientific Reports, 2025.
+[2] Associated General Contractors of America, “A construction market
+in transition: The 2024 construction hiring and business outlook,”
+Associated General Contractors of America, Tech. Rep., 2024. [Online].
+Available: https://www.agc.org/sites/default/files/users/user21902/202
+4%20Construction%20Hiring%20and%20Business%20Outlook%20Rep
+ort V2.pdf
+[3] ——, “2024 construction outlook: National survey results,” Associated
+General Contractors of America, Survey Report, 2024. [Online].
+Available: https://www.agc.org/sites/default/files/users/user21902/2024
+Outlook National FINAL.pdf
+[4] CPWR–The
+Center
+for
+Construction
+Research
+and
+Training,
+“Construction
+fatality
+map,”
+Dashboard,
+The
+Construction
+Chart
+Book (7th Edition), 2026, accessed: 2026-07-26. [Online]. Available:
+https://www.cpwr.com/research/data-center/the-construction-chart-boo
+k/interactive-7th/injuries-illnesses-health/fatality-map/
+[5] A. Goolsbee and C. Syverson, “The strange and awful path of produc-
+tivity in the U.S. construction sector,” National Bureau of Economic
+Research, NBER Working Paper 30845, 2023.
+[6] F. Barbosa, J. Woetzel, J. Mischke, M. J. Ribeirinho, M. Sridhar, M. Par-
+sons, N. Bertram, and S. Brown, “Reinventing construction: A route to
+higher productivity,” McKinsey Global Institute, Full Report, Feb. 2017,
+[Online]. Available: https://www.mckinsey.com/capabilities/operations/o
+ur-insights/reinventing-construction-through-a-productivity-revolution.
+Accessed: Sep. 15, 2026.
+[7] N. Melenbrink, J. Werfel, and A. Menges, “On-site autonomous
+construction
+robots:
+Towards
+unsupervised
+building,”
+Automation
+in Construction, vol. 119, p. 103312, 2020. [Online]. Available:
+https://www.sciencedirect.com/science/article/pii/S0926580520301746
+[8] H. Li, H. Deng, and Y. Deng, “Towards worker-centric construction
+scene understanding: Status quo and future directions,” Automation
+in Construction, vol. 171, p. 106005, 2025. [Online]. Available:
+https://www.sciencedirect.com/science/article/pii/S0926580525000457
+[9] I. Armeni, Z.-Y. He, J. Gwak, A. R. Zamir, M. Fischer, J. Malik, and
+S. Savarese, “3d scene graph: A structure for unified semantics, 3d space,
+and camera,” in Proceedings of the IEEE International Conference on
+Computer Vision, 2019, pp. 5664–5673.
+[10] N. Hughes, Y. Chang, and L. Carlone, “Hydra: A real-time spatial
+perception system for 3d scene graph construction and optimization,”
+2022. [Online]. Available: https://arxiv.org/abs/2201.13360
+[11] A. Werby, C. Huang, M. B¨uchner, A. Valada, and W. Burgard, “Hi-
+erarchical Open-Vocabulary 3D Scene Graphs for Language-Grounded
+Robot Navigation,” in Proceedings of Robotics: Science and Systems,
+Delft, Netherlands, July 2024.
+[12] Q. Gu, A. Kuwajerwala, S. Morin, K. M. Jatavallabhula, B. Sen,
+A. Agarwal, C. Rivera, W. Paul, K. Ellis, R. Chellappa et al., “Concept-
+graphs: Open-vocabulary 3d scene graphs for perception and planning,”
+in 2024 IEEE International Conference on Robotics and Automation
+(ICRA).
+IEEE, 2024, pp. 5021–5028.
+[13] F. Boniardi, T. Caselitz, R. K¨ummerle, and W. Burgard, “Robust LiDAR-
+based localization in architectural floor plans,” in 2017 IEEE/RSJ
+International Conference on Intelligent Robots and Systems (IROS).
+IEEE, 2017, pp. 3318–3324.
+[14] X. Wang, R. J. Marcotte, and E. Olson, “GLFP: Global localization from
+a floor plan,” in 2019 IEEE/RSJ International Conference on Intelligent
+Robots and Systems (IROS).
+IEEE, 2019, pp. 1627–1632.
+[15] M. Shaheer, H. Bavle, J. L. Sanchez-Lopez, and H. Voos, “Robot lo-
+calization using situational graphs (S-Graphs) and building architectural
+plans,” Robotics, vol. 12, no. 3, p. 65, 2023.
+[16] Z. Yang, S. S. Raman, A. Shah, and S. Tellex, “Plug in the safety
+chip: Enforcing constraints for LLM-driven robot agents,” in 2024 IEEE
+International Conference on Robotics and Automation (ICRA).
+IEEE,
+2024, pp. 14 435–14 442.
+[17] F. Boniardi, A. Valada, R. Mohan, T. Caselitz, and W. Burgard, “Robot
+localization in floor plans using a room layout edge extraction network,”
+in 2019 IEEE/RSJ International Conference on Intelligent Robots and
+Systems (IROS).
+IEEE, 2019, pp. 5291–5297.
+[18] S. Lu, H. Chang, E. P. Jing, A. Boularias, and K. Bekris, “Ovir-3d:
+Open-vocabulary 3d instance retrieval without training on 3d data,” in
+7th Annual Conference on Robot Learning, 2023.
+[19] H. Chang, K. Boyalakuntla, S. Lu, S. Cai, E. P. Jing, S. Keskar, S. Geng,
+A. Abbas, L. Zhou, K. Bekris et al., “Context-aware entity grounding
+with open-vocabulary 3d scene graphs,” in 7th Annual Conference on
+Robot Learning, 2023.
+[20] I.
+U.
+Rehman,
+K.
+M.
+Mazher,
+and
+I.
+Y.
+Wuni,
+“Systematic
+review of 4d bim benefits in construction projects,” Results in
+Engineering, vol. 28, p. 107091, 2025. [Online]. Available: https:
+//www.sciencedirect.com/science/article/pii/S2590123025031469
+[21] C. Vidalakis, F. H. Abanda, and A. H. Oti, “BIM adoption and
+implementation: focusing on SMEs,” Construction Innovation, vol. 20,
+no. 1, pp. 128–147, 2019.
+[22] European Commission, “Construction — internal market, industry, en-
+trepreneurship and SMEs,” https://single-market-economy.ec.europa.e
+u/sectors/construction en, accessed: 2026-07-26.
+[23] CPWR — The Center for Construction Research and Training, “Small
+business in construction: Establishment size and employment,” CPWR
+— The Center for Construction Research and Training, Data Bulletin,
+Apr. 2026, based on U.S. Census Bureau, County Business Patterns.
+https://www.cpwr.com/wp-content/uploads/DataBulletin-April2026.pdf.
+[24] P. Li, S. Zheng, H. Si, and K. Xu, “Critical challenges for BIM adoption
+in small and medium-sized enterprises: Evidence from China,” Advances
+in Civil Engineering, vol. 2019, p. 9482350, 2019.
+[25] M. Swallow and S. Zulu, “Benefits and barriers to the adoption of 4D
+modeling for site health and safety management,” Frontiers in Built
+Environment, vol. 4, p. 86, 2019.
+[26] C. Follini, V. Magnago, K. Freitag, M. Terzer, C. Marcher, M. Riedl,
+A. Giusti, and D. T. Matt, “Bim-integrated collaborative robotics
+for application in building construction and maintenance,” Robotics,
+vol. 10, no. 1, 2021. [Online]. Available: https://www.mdpi.com/221
+8-6581/10/1/2
+[27] M. A. Gopee, S. A. Prieto, and B. Garc´ıa de Soto, “Improving au-
+tonomous robotic navigation using IFC files,” Construction Robotics,
+vol. 7, no. 3, pp. 235–251, 2023.
+
+
+[28] S. Karimi, R. G. Braga, I. Iordanova, and D. St-Onge, “Semantic
+navigation using building information on construction sites,” 2021.
+[Online]. Available: https://arxiv.org/abs/2104.10296
+[29] K. Kim and M. Peavy, “Bim-based semantic building world modeling for
+robot task planning and execution in built environments,” Automation
+in Construction, vol. 138, p. 104247, 2022. [Online]. Available:
+https://www.sciencedirect.com/science/article/pii/S0926580522001200
+[30] M. Amani and R. Akhavian, “Bayesian BIM-guided construction robot
+navigation with NLP safety prompts in dynamic environments,” arXiv
+preprint arXiv:2501.17437, 2025, submitted to the International Sym-
+posium on Automation and Robotics in Construction (ISARC).
+[31] Occupational Safety and Health Administration, “Safety and health
+regulations for construction, 29 c.f.r. part 1926,” https://www.osha.g
+ov/laws-regs/regulations/standardnumber/1926, 2026, accessed: 2026-
+08-02.
+[32] O. Khatib, “Real-time obstacle avoidance for manipulators and mo-
+bile robots,” in Proceedings of the IEEE International Conference on
+Robotics and Automation, 1985, pp. 500–505.
+[33] D. V. Lu, D. Hershberger, and W. D. Smart, “Layered costmaps for
+context-sensitive navigation,” in 2014 IEEE/RSJ International Confer-
+ence on Intelligent Robots and Systems, 2014, pp. 709–715.
+[34] S. Karakaya and T. Acıman, “Parameterized clearance cost-shaping
+for any-angle planning: Quantifying safety–efficiency trade-offs on grid
+maps,” Applied Sciences, vol. 16, no. 7, p. 3512, 2026.

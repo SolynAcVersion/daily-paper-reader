@@ -41,17 +41,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-10-08</span>
+      <span class="dpr-home-dashboard-kicker">2026-09-30 ~ 2026-10-29</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 4 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 13 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>0</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>4</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>3</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>10</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-10-08 23:58:44 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-10-29 05:54:15 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -62,9 +62,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日无精读、以速读为主，焦点落在视觉模型的空间理解、生成式3D设计与物理一致性验证。</p>
-<p>最值得看的是《Render to Reason》用新视角语义预测提升VLM空间理解，以及物理一致性反事实基准追问视觉模型学的是物理约束还是渲染捷径。</p>
-<p>普通读者可先读这两篇摘要，重点看实验是否用合成或反事实数据验证，再决定是否跟进AnchorGen的定制化3D生成。</p>
+<p>本期从 13 篇论文中精读 3 篇、速读 10 篇，重点放在 CAD 生成与视觉理解方向。最值得看的是两篇 9.0 分精读：一篇用协同多任务对齐和空间感知强化学习生成参数化 CAD 模型，另一篇用模板拟合做全景符号定位。建议普通读者先读这两篇精读，再按兴趣浏览 CAD 分割与评测基准类速读。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -73,12 +71,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">0 篇</strong>
+    <strong class="dpr-home-dashboard-count">3 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p class="dpr-home-dashboard-empty">今日暂无推荐。</p>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Rethinking Human Intent-to-CAD: Parametric CAD Model Generation via Cooperative Multi-Task Alignment and Spatial-Aware Reinforcement Learning">Rethinking Human Intent-to-CAD: Parametric CAD Model Generation via Cooperative Multi-Task Alignment and Spatial-Aware Reinforcement Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="TempFit: Panoptic Symbol Spotting via Template Fitting">TempFit: Panoptic Symbol Spotting via Template Fitting</span></li><li><span class="dpr-home-dashboard-paper-title" title="LED-BENCH: A Benchmark for Large-format Engineering Drawing Understanding">LED-BENCH: A Benchmark for Large-format Engineering Drawing Understanding</span></li></ul>
   </div>
-
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">cad-spatial <strong>3</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -86,12 +84,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">4 篇</strong>
+    <strong class="dpr-home-dashboard-count">10 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Render to Reason: Novel-View Semantic Prediction Improves Spatial Understanding in VLMs">Render to Reason: Novel-View Semantic Prediction Improves Spatial Understanding in VLMs</span></li><li><span class="dpr-home-dashboard-paper-title" title="AnchorGen: Anchored Optimization for Customizable Generative 3D Design">AnchorGen: Anchored Optimization for Customizable Generative 3D Design</span></li><li><span class="dpr-home-dashboard-paper-title" title="Do Vision Models Learn Physical Constraints or Rendering Shortcuts? A Counterfactual Benchmark for Grounded Physical Consistency">Do Vision Models Learn Physical Constraints or Rendering Shortcuts? A Counterfactual Benchmark for Grounded Physical Consistency</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="A Real-World CAD Segmentation Benchmark: Comparing Rule-Based and Learning-Based Approaches through Hole Detection">A Real-World CAD Segmentation Benchmark: Comparing Rule-Based and Learning-Based Approaches through Hole Detection</span></li><li><span class="dpr-home-dashboard-paper-title" title="Assessing the CAD Capabilities of General-Purpose AI Models: A Case Study of GPT-6 Astra">Assessing the CAD Capabilities of General-Purpose AI Models: A Case Study of GPT-6 Astra</span></li><li><span class="dpr-home-dashboard-paper-title" title="IndustrialCAD-1400: Benchmarking Detailed Industrial Assemblies from Text">IndustrialCAD-1400: Benchmarking Detailed Industrial Assemblies from Text</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">cad-spatial <strong>3</strong></span><span class="dpr-home-dashboard-tag">phys-video <strong>1</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">cad-spatial <strong>10</strong></span></div>
 </section>
 </div>
 
