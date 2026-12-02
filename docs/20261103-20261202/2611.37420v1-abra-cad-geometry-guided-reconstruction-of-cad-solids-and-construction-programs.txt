@@ -1,0 +1,5607 @@
+ABRA-CAD: Geometry-Guided Reconstruction of CAD Solids and Construction
+Programs
+Anush Bharathi
+Ramanathan Muthuganapathy
+Indian Institute of Technology Madras
+1 Input
+2 Propose surfaces
+3 Cells to solid
+4 Tools from faces
+5 Program
+Tools from a drawing's lines
+6 Output
+B-rep
+points
+mesh
+drawing
+sample
+unexplained points
+extrude
+revolve
+also hole, fillet, chamfer,
+shell, pattern
+B-rep input: its faces are read directly
+step 1
+step 2
+⋮
+step 7
+outlines
+extrude
+visible and hidden lines
+analytic fit
+point network
+11.7M parameters
+completion network
+11.8M parameters
+extend, intersect
+min-cut
+kernel assembly
+read off the faces
+Boolean
+search
+policy
+2.74M params
+intersect, cut
+correction network
+1.67M parameters
+kernel replay
+check vs. input
+import cadquery as cq
+⋮
+tool2 = (
+cq.Workplane(cq.Plane(origin=(-7.0, 0.0, 0.0), …
+⋮
+.revolve(180.0, (0.0, 0.0), (0.0, 1.0))
+⋮
+result = result.newObject(_pick(…)).fillet(2.0).clean()
+analytic or kernel step
+learned model parameters
+best found (IoU 0.996)
+Figure 1. From an observation to a CadQuery program. From a mesh or points (1), an analytic fit and a point network propose surfaces
+(2; the completion network shown is used only in an ablation), and a min-cut over the cells they bound gives a solid (3). Construction
+tools are read off that solid’s faces, or directly off a B-rep (4), and Boolean search followed by the learned policy finds a program (5). A
+drawing is carved from its views and refined by an auxiliary correction network. Every route ends in a program that is replayed in the
+kernel, checked against the input and written out as stand-alone CadQuery (6; the program shown reaches IoU 0.996). Grey boxes are
+analytic or kernel steps; tinted boxes are learned models with their parameter counts.
+Abstract
+Engineering parts are often shared as meshes, drawings or
+CAD files without their construction history, so they cannot
+be edited the way they were designed. Recovering an ed-
+itable CAD program means finding both the modeling op-
+erations and their dimensions. Recent methods train large
+code generators to predict both. We observe that a bound-
+ary representation (B-rep) already contains most of these
+dimensions: a face outline can serve as an extrusion profile,
+and a cylindrical face as a hole. Abra-CAD therefore reads
+candidate tools directly off the faces and searches only for
+which tools to combine, and in what order. A fast Boolean
+search tests combinations on points inside and outside the
+part before running the CAD kernel, and a small learned
+policy finds programs that this search misses. Meshes and
+point clouds are first rebuilt into a B-rep by fitting surfaces
+such as planes and cylinders. When search cannot match
+the input, the method returns a program that extrudes cross-
+sections of the mesh. Drawings are carved into a program
+from their three views. On 748 ABC parts, our programs
+reach 0.864 mean normalized volume IoU from meshes with
+this fallback (0.648 from search alone), against 0.672 for
+CADENA, and 0.744 from drawings, against 0.334 for Or-
+tho2CAD RL. Given the B-rep itself, our programs rebuild
+403 of the 748 parts exactly.
+Surface- and feature-level
+measures reveal details that volume overlap misses.
+1
+arXiv:2611.37420v1  [cs.CV]  27 Nov 2026
+
+
+1. Introduction
+A STEP file, the standard exchange format for boundary
+representations (B-reps), can preserve the geometry of a
+mechanical part precisely while omitting the operations that
+created it. A mesh or scan likewise records the final shape,
+but not the sketches, cuts, and features that an engineer
+would modify to revise the design. Recovering an editable
+CAD program is therefore a different problem from recon-
+structing a solid. It requires finding operations that recreate
+the geometry, without assuming that the original construc-
+tion history is unique. For designs already represented in an
+engineering library, retrieving a suitable STEP model and
+recovering its construction offers another route to editable
+CAD without generating the geometry from scratch.
+Recent approaches generate CAD programs from point
+clouds, meshes, and images [24, 28, 39, 40, 48]. These
+methods have expanded the range of recoverable construc-
+tions, but they still face a difficult joint inference problem:
+determining which operations created the part and what ge-
+ometry each operation should use. Code-generating models
+predict operations together with their numbers; geometry-
+guided methods estimate candidate sketches and dimen-
+sions, then test them. Estimating dimensions is unavoidable
+when only sampled geometry is available. A B-rep offers
+more. The outline of a planar face can define an extrusion
+profile; another face can fix its extent; a cylindrical face
+can determine a hole cutter. The construction sequence is
+missing, but the geometry of its candidate tools is already
+present.
+We introduce Abra-CAD (Analytic B-Rep Assisted
+CAD Generator), which extends this observation, used for
+face extrusions and revolves in prior work [55, 57, 58], to
+holes, fillets, chamfers, shells and defeatured bodies. Rather
+than predicting numerical parameters for supported opera-
+tions from an observed B-rep, we construct tools directly
+from its faces and search for how to combine them. The
+remaining decisions are discrete: which tools to use, which
+Boolean operations to apply, and in what order. Boolean
+search first tests many candidate combinations on points in-
+side and outside the target, and runs the CAD kernel only
+on promising programs. A small, 2.74M-parameter learned
+policy searches complementary construction sequences in
+order of their conditional code length, the bits the policy
+needs to encode their choices given the target.
+The re-
+covered operations are exported as executable CadQuery
+programs with explicit geometric parameters. On the Fu-
+sion 360 Gallery test split, Abra-CAD recovers volume-
+exact constructions for 86.5% of 1,725 designs within 100
+kernel evaluations, compared with 67.5% reported for the
+published Gallery agent in its own environment [55].
+The same principle extends to less complete inputs.
+From a mesh or point cloud, Abra-CAD first rebuilds a B-
+rep and then searches it the same way; when that search
+fails, it returns a program that extrudes cross-sections of the
+mesh. A drawing is carved into a program from its three
+views. These inputs carry less geometric certainty than a B-
+rep. Accordingly, we evaluate not only whether a program
+executes or its solid overlaps the target, but also whether
+the reconstructed boundary retains the source’s geometric
+features.
+Our contributions are:
+• Probe-screened search over an extended target-
+derived tool set: Building on face-derived extrusions [55,
+57], we derive holes, fillets, chamfers, shells and defea-
+tured bodies from B-rep faces, and screen Boolean com-
+binations of these tools on inside/outside probe points be-
+fore any kernel replay. Volume-exact programs are emit-
+ted as stand-alone CadQuery scripts.
+• A complementary learned policy: A compact policy,
+trained on its own successful constructions, recovers pro-
+grams that Boolean search misses.
+• The same reading and search for other inputs: From
+meshes and point clouds we rebuild a B-rep and search
+its tools in the same way, and from orthographic drawings
+we carve a program from the three views. A section-stack
+fallback and a learned drawing correction are auxiliary
+steps; we report results with and without them for meshes
+and drawings.
+• Evaluating geometric and feature fidelity: We evalu-
+ate reconstructed CAD programs beyond volume overlap,
+measuring how well they preserve the target’s surfaces
+and geometric features, including small details that con-
+ventional volume-based metrics can overlook.
+2. Related work
+Reconstruction from incomplete geometry.
+Recover-
+ing a CAD model from samples can mean recovering its
+boundary or recovering a sequence of operations. PolyFit,
+Point2CAD, and Split-and-Fit infer analytic surfaces and
+B-rep structure from geometric observations [33, 34, 38],
+but do not reconstruct the sequence of modeling opera-
+tions. CAD-SIGNet, CAD-Diffuser, SfmCAD and CAD-
+Crafter instead infer construction sequences from points,
+voxels and images [9, 25, 31, 36]; CAD-Recode and cadrille
+generate CAD commands from sampled geometry, and
+CADFS generates FeatureScript programs from text and
+images [28, 42, 48].
+More recent methods use geomet-
+ric feedback to improve predictions: CADENA and Step-
+CAD execute and refine candidate programs, while CADFit
+fits sketch-based operations directly to a mesh [24, 39, 40].
+These methods recover editable constructions from incom-
+plete inputs, where both the operation sequence and its nu-
+merical geometry must be inferred.
+Recovering
+programs
+from
+observed
+boundaries.
+When the boundary is known, it can constrain the construc-
+2
+
+
+tion itself.
+InverseCSG searches Boolean combinations
+of primitives; B-rep-to-CSG conversion and zone graphs
+use existing boundaries to constrain the possible decom-
+positions [12, 50, 57].
+The Fusion 360 Gallery agent
+and RLCAD learn construction actions defined by target
+faces [55, 58], while BrepCoder learns to reason about
+B-reps and code, and BrepGiff and CADSketcher generate
+B-reps and parametric sketches [18, 26, 35]. CADParser,
+Brep2Seq and CADCL map B-reps directly to construction
+sequences [32, 59, 60]. Pointer-CAD brings face and edge
+references into sequential CAD generation, grounding
+new operations in the intermediate B-rep [44]. Abra-CAD
+shares this use of the target boundary. It derives a broader
+set of tools from the target’s faces and screens their
+Boolean combinations on probe points before executing
+any program in the kernel.
+Execution-guided program
+synthesis and expert iteration inform the learned search
+component [2, 14, 15]; the recovered program is then
+executed and its geometry compared against the target,
+rather than judged executable alone.
+Reconstruction from orthographic drawings.
+Ortho-
+graphic views constrain outlines and internal features, but
+leave depth and cross-view correspondences ambiguous.
+PlankAssembly and CAD2Program infer constructive mod-
+els from multiple views [20, 53], while Ortho2CAD pro-
+duces programs from raster drawing sheets [21].
+Abra-
+CAD instead combines profile construction from drawing
+geometry with the same downstream program execution
+and evaluation used for its other inputs.
+Retrieval and CAD reuse.
+Retrieval offers a differ-
+ent starting point when a related design already exists.
+OrthoCAD-322K retrieves CAD models from orthographic
+drawings [37]; MM-CAD organizes large, multimodal
+CAD collections through manifold-aware sampling and se-
+mantically structured subsets [5]; and CAD-RAG uses re-
+trieved designs to guide editable CAD generation [1]. These
+approaches make existing designs easier to find or reuse.
+They also motivate a complementary step: recover a con-
+struction program from a retrieved STEP boundary, rather
+than regenerate the retrieved shape. Abra-CAD addresses
+this boundary-to-program step; integrating it with retrieval
+is a future direction.
+3. Methodology
+Abra-CAD connects geometric reconstruction to CAD pro-
+gram recovery (Fig. 1). A STEP boundary representation
+(B-rep) already defines a solid through its faces, edges and
+their connections. For meshes and point clouds, we first
+reconstruct a B-rep, then search for operations that repro-
+duce it. Mesh section stacks also provide recorded con-
+struction programs when search does not fit the input suffi-
+ciently well. Orthographic drawings follow a separate route
+that constructs and records operations directly from the pro-
+jected views. We evaluate the geometry produced by exe-
+cuting these constructions.
+3.1. Reconstruction objective and action space
+A construction program P = (a1, . . . , ak) is a sequence
+of modeling actions that executes to a solid S(P). For an
+observed B-rep T, we seek any program satisfying
+|IoU(S(P), T) −1| ≤ε,
+ε = 10−5,
+(1)
+within a budget of V kernel evaluations, each the replay
+of a new program prefix. We call such a program volume-
+exact. It need not match the original design history, since
+many programs build the same solid. For an incomplete
+observation O, we first reconstruct a solid bT(O). Program
+selection then measures how well the executed solid fits the
+observed input, rather than requiring exact agreement with
+the intermediate reconstruction.
+Each B-rep action at = (f, r, o) has three parts. The
+family f is an extrusion, hole, revolution, fillet, chamfer,
+shell or pattern.
+The references r point to target faces,
+which fix the tool’s profile, placement and dimensions. For
+Boolean actions, the effect o is a new body, union, dif-
+ference or intersection. Finishing actions (fillet, chamfer,
+shell) instead modify edges or faces of the current solid.
+3.2. Reconstruction from incomplete inputs
+Unlike a STEP B-rep, a mesh or point cloud does not explic-
+itly identify the analytic faces of a CAD solid. We fit and
+propose surfaces, then reconstruct a solid bounded by them.
+We also retain section-based constructions as a fallback.
+Analytic surface fitting.
+Most faces of mechanical parts
+lie on planes, cylinders, cones, spheres or tori. We fit these
+primitives to mesh or oriented-point samples wherever the
+samples support them. Each fitted surface is kept as a car-
+rier, not trimmed to face boundaries; one plane, for exam-
+ple, can carry several coplanar faces. Profiles recovered
+from the samples also give candidate extrusions and rev-
+olutions.
+Learned surface proposals.
+Fitting alone misses sur-
+faces when the samples are fragmented or noisy. An 11.7M-
+parameter set-prediction network therefore proposes addi-
+tional surfaces: PointNet features [43] feed a fixed set of
+learned DETR-style queries [7], each predicting at most
+one surface with its type, parameters and supporting points.
+A second, 11.8M-parameter completion network takes the
+surfaces already fitted and the points they explain, and pro-
+poses surfaces for the remaining points. Both use synthetic
+3
+
+
+Zero-to-CAD training programs [3]; completion also uses
+ABC training parts. The completion network is used only in
+an ablation; the reported mesh and point results use only the
+set-prediction network. Architectures are in the appendix.
+Cell-based B-rep reconstruction.
+Surfaces alone do not
+say which side is material. We extend each surface into a
+box enclosing the part (planes across the whole box, cylin-
+ders and cones somewhat beyond their supporting points),
+which splits the box into closed cells with shared faces. A
+graph min-cut then labels each cell as material or empty. Its
+cost favors boundaries supported by input points with con-
+sistent normals, penalizes the area of unsupported bound-
+aries, and fixes cells touching the box as empty. Fusing the
+material cells in Open CASCADE [41] removes their shared
+internal faces, and fragments on the same analytic surface
+are merged wherever the result stays closed and manifold.
+After a kernel validity check, the result is a B-rep solid
+whose faces lie on the recovered analytic surfaces. It can
+enter the same program search as an observed STEP solid
+(Sec. 3.3).
+Section-stack fallback.
+Some parts resist surface recov-
+ery. We therefore also slice the input mesh at successive
+levels and approximate each cross-section by closed profiles
+of lines, arcs and circles, or by polygons where necessary.
+Each profile is extruded to the next level, and the slabs are
+fused into a solid. Further candidates combine stacks along
+different axes or apply local additions and cuts. Because
+each extrusion and Boolean operation is recorded, a section
+stack can be written as a CadQuery program [6]. This aux-
+iliary step provides a geometric-fit fallback, although the
+resulting sequence of slabs may be less intuitive to edit than
+a compact feature-based program.
+Candidate and program selection.
+For the mesh results
+reported here, we rank reconstructed solids by fit to the in-
+put mesh; a fixed-priority selector is studied separately in
+the appendix. A separate 2.75M-parameter face policy, sim-
+ilar to the policy of Sec. 3.3, adds one candidate program by
+searching the selected reconstruction (appendix). We then
+run B-rep program search on the chosen solid (Sec. 3.3).
+The recorded construction of a section stack supplies a fall-
+back, using the best-fitting stack if the chosen solid has no
+such record. We replay candidate programs and return the
+shortest whose input-mesh fit lies within a fixed tolerance of
+the best candidate. The fallback can therefore reconstruct a
+different solid from the one initially selected, provided that
+its input fit is sufficiently close.
+Point clouds.
+On DeepCAD [56] and Fusion 360 we fol-
+low the 256-point protocol of prior work and rebuild a
+mesh from the points. For the ABC program evaluation
+we instead use 8,192 oriented points, which are meshed be-
+fore entering the same reconstruction and program selection
+pipeline. These input protocols differ in both density and
+normal availability.
+Orthographic drawings.
+A drawing gives three 2D
+views instead of 3D samples, so we carve a solid from
+them. We trace outlines and interior lines in each view of
+the raster sheet, using printed dimensions, when available,
+to set the extents. A box at these extents is intersected with
+each view’s outline, extruded along its viewing direction; a
+solid of revolution replaces the extrusions when the views
+show one. Closed regions of a view then become profile
+or revolved cuts, with depths read from lines in the other
+views. A cut is kept only if its re-rendered visible and hid-
+den lines match the drawing better. Polygon loops whose
+vertices lie on a circle become true circles. As an auxiliary
+step, a 1.67M-parameter network then predicts occupancy
+from the drawn lines; where it disagrees with the carve be-
+yond fixed thresholds, the region is added or removed as a
+union of boxes. The recorded operations form the program.
+3.3. Program recovery from observed B-reps
+Target-derived tools.
+The target B-rep supplies geomet-
+ric constraints for a finite set of candidate construction tools.
+Planar-face outlines give extrusion profiles and other faces
+fix their extents; cylindrical faces give hole cutters; surfaces
+of revolution give revolved tools; fillets, chamfers and shells
+act on the current solid.
+For these supported tool fami-
+lies, the target geometry determines the numerical operands
+before search. Search chooses which tools to apply, their
+Boolean effects and their order. Finishing features can also
+be removed from the target temporarily (defeaturing): the
+simpler body is recovered first, and later actions restore the
+features.
+Probe-based Boolean search.
+Executing every candidate
+in the CAD kernel would be slow, so we first screen can-
+didates on probe points (Fig. 2, panel 1). Probes are 1,024
+random points in the target’s bounding box, plus point pairs
+just inside and just outside each target face. Each tool U
+gets a binary mask m(U) recording which probes it con-
+tains. Unions, intersections and differences of tools then be-
+come bitwise operations on masks. A beam search keeps the
+combinations whose masks differ least from the target mask
+m(T), weighting probes near faces more heavily; combina-
+tions with identical masks are merged.
+Only the best-scoring candidates are replayed in the ker-
+nel. Volume exactness can still miss a small face, so among
+volume-exact replays the search prefers one that also places
+sampled interiors of every target face on its boundary. A
+candidate that agrees on every probe is consistent on probes;
+4
+
+
+learned model parameters
+analytic or kernel step
+1 Boolean search
+target
+and a plane
+702 inside
+1  new body
+= tool
+156 differ
+2  join
+OR tool
+118 differ
+3  join
+OR tool
+86 differ
+4–6
+2 joins, 1 cut
+all agree
+inside the target
+inside the solid
+outside
+differs
+tool
+Boolean search
+859,052 candidates
+scored on points
+kernel replay
+exact ✓
+2 Policy search
+target
+solid so far
+policy
+2.74M params
+next step: 2,225 choices
+49%
+22%
+14%
+kernel replay
+check vs. input
+not exact: next step
+exact: program found
+most likely
+untried program
+3 Training the policy
+synthetic
+programs
+policy
+2.74M params
+imitate
+search
+kernel check
+192 new parts
+exact
+programs
+train
+30 rounds
+expert iteration
+first choice in
+2
+before  36%
+after  49%
+4 Search order on this part
+match to target (IoU)  0
+1
+steps
+32
+64
+86
+72
+96
+49
+97
+73
+97
+75
+probability
+of each step
+before: 84 bits
+after: 5 bits
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+0
+2
+4
+6
+code length (bits)
+exact, kernel call 30
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28 29
+30
+Figure 2. Two searches using the same target-derived tools. On a training part, Boolean search scores 859,052 candidate combinations
+on probe points and replays a single six-operation program in the kernel. The learned policy finds a different volume-exact program at its
+30th kernel evaluation; expert iteration lowers that program’s conditional code length from 84 to 5 bits.
+only its kernel replay verifies that it rebuilds the target.
+When such a candidate’s solid still differs from the tar-
+get, we add probes in the missing and excess regions and
+search again. If this fails, the remaining budget passes to
+the learned policy.
+Policy and expert iteration.
+The complementary search
+uses a compact 2.74M-parameter graph transformer over
+the face graphs of the target and the current solid (Fig. 2,
+panel 2). At each step it predicts a construction family and
+the target faces it references, given what has already been
+built. We first train it to imitate synthetic Zero-to-CAD pro-
+grams [3]. Expert iteration [2] then lets the policy search
+fresh Zero-to-CAD training targets (Fig. 2, panel 3); suc-
+cessful volume-exact search trajectories supply new imita-
+tion examples. A Kullback–Leibler (KL) penalty keeps the
+updated policy close to the imitation policy. During search,
+equivalent sibling actions are pooled and previously reached
+solids are not revisited.
+Program ranking and execution.
+The policy expands
+partial programs in order of their accumulated conditional
+code length (Fig. 2, panel 4),
+bπ(P | T) = −
+k
+X
+t=1
+log2 π(at | st, T),
+(2)
+where st is the solid before action at. This is the number
+of bits the policy needs to encode the program’s choices
+given the target [15]; a lower value means the program is
+more probable under the policy, not that its script is shorter.
+The reported budget V counts newly constructed program
+prefixes replayed in the CAD kernel, not all kernel oper-
+ations performed by the system. Tool construction, probe
+classification, defeaturing and counterexample generation
+are excluded from V but contribute to wall time. Finally,
+a deterministic emitter expands face-referenced actions into
+stand-alone CadQuery scripts with explicit sketch geometry
+and dimensions [6]. We report the success of independent
+script replay separately in the appendix.
+3.4. Boundary verification and feature preservation
+Oriented surface coverage.
+Volume overlap can stay
+high while small surface details are lost, so we also measure
+surfaces. Adjacent source faces on the same underlying sur-
+face are grouped into patches and sampled by area. A sam-
+ple is covered if the output surface has a point within τDS,
+where DS is the source diameter, with an outward normal
+within 30◦. Oriented Surface Coverage (OSC) averages the
+covered fraction over patches with equal weight, so small
+patches count as much as large ones. A separate bidirec-
+tional check tests sampled boundary agreement in both di-
+rections; unlike volume exactness, it is a finite-sample sur-
+face test.
+Feature
+preservation.
+The
+Quiddity
+feature
+recog-
+nizer [46] identifies, in the source, the faces that support
+recognized features such as holes, fillets and chamfers. A
+feature is retained when each of its supporting faces reaches
+at least 95% coverage at τ = 10−3. FeatR95 is the fraction
+5
+
+
+of recognized source features whose supporting faces meet
+this threshold. It tests geometric support, not whether the
+output contains the same parametric feature tree. OSC also
+covers faces without a recognized feature label.
+4. Experiments
+We evaluate Abra-CAD in two settings: recovering a con-
+struction program from an observed B-rep, and reconstruct-
+ing one from incomplete geometric observations. The ex-
+periments compare program fidelity on the same parts, then
+examine exact recovery and generalization at scale.
+4.1. Experimental setup
+Data.
+Our cross-modal evaluation uses 748 single-solid
+ABC parts [27]: 400 single-solid files of the 533-file ABC-
+EVAL set and 348 CADBench ABC parts (58 from each
+operation split and face-count tier); every method is scored
+on the same parts. For B-rep recovery we additionally eval-
+uate all 1,725 Fusion 360 Gallery test designs [55] and four
+CADBench splits [11], with 3,000 designs each.
+Inputs and baselines.
+Methods reconstruct the same
+underlying parts from their respective inputs.
+CAD-
+Recode [48] and cadrille [28] use 256-point clouds; our
+point route uses 8,192 oriented samples. CADENA [24],
+StepCAD [39] and CADFit [40] use meshes, while Or-
+tho2CAD [21] uses orthographic drawings. We evaluate re-
+leased baselines on the indicated inputs and report failures
+as zero.
+Metrics.
+Exact denotes a program whose kernel replay
+matches the reference volume within | IoU −1| ≤10−5.
+Verified counts outputs passing the bidirectional boundary
+check, independently of volume exactness. We report nor-
+malized volume IoU (IND, volume IoU after normalizing
+each solid by its own bounding box) [13, 28], oriented
+surface coverage (OSC) and feature retention (FeatR95) at
+τ = 10−3 (Sec. 3.4). On CADBench we use its own scorer:
+IoU after its pose alignment, and surface IoU (SIoU). B-rep
+search is evaluated at a shared budget of V = 100 kernel
+evaluations unless stated otherwise.
+4.2. Programs from different observations
+Table 1 compares executable programs on the same 748
+parts. From meshes, Abra-CAD reaches mean IND 0.864,
+compared with 0.672 for the strongest competing program
+method, CADENA. Its oriented surface coverage and fea-
+ture retention reach 0.793 and 0.731, respectively. Search
+alone reaches 0.648 (Table 1, search only); the section-stack
+fallback, chosen on 337 of the 748 parts, raises this to 0.864
+while still returning an executable program. From observed
+B-reps, Abra-CAD recovers 403 volume-exact programs;
+its mesh route recovers 102, versus at most four from any
+external baseline in Table 1. These inputs provide different
+levels of geometric information, so the B-rep row measures
+recovery with the boundary already known. The B-rep route
+has no section-stack fallback, so parts it cannot recover ex-
+actly lower its mean IND (0.736) below the mesh route’s.
+From dense points, our programs reach 0.609 IND against
+0.641 for cadrille-RL. They reach IND of at least 0.95 on
+nearly twice as many parts (0.250 against 0.134) and cover
+more surface (OSC 0.320 against 0.208), with slightly lower
+FeatR95 (0.058 against 0.064).
+For drawings, the recovered programs reach 0.744 mean
+IND against 0.334 for Ortho2CAD RL; neither method pro-
+duces a reference-exact program. Without the learned cor-
+rection, the carve program alone reaches mean IND 0.615
+on the 400 ABC-EVAL files and 0.748 on the 348 CAD-
+Bench parts, against 0.689 and 0.807 with it (appendix).
+Table 1 lists the learned parameters behind each row.
+4.3. Exact program recovery from B-reps
+Fusion 360 Gallery.
+At V
+= 100, Abra-CAD recov-
+ers 1,492 of 1,725 test designs exactly (86.5%; Table 2).
+Boolean search, with no learned parameters, accounts for
+1,431 recoveries; the trained policy adds 61 more.
+The
+published Gallery agent reports 67.5% at 100 steps in its
+own environment [55]. Our improvement is also visible at
+V = 20 (81.6% versus 62.3%, or 64.5% with augmented
+training).
+CADBench.
+Across the four 3,000-design splits, B-rep
+search finds 2,930 exact programs on DeepCAD, 1,968 on
+Fusion 360, 2,499 on ABC Extrude and 1,391 on ABC All-
+Ops (ABC splits in Table 3). The decline on ABC All-
+Ops exposes the limits of the supported construction tools.
+Scored as solids rather than programs, the mesh route’s se-
+lected solids reach median IoU 0.988 on the hardest ABC
+Extrude tier and 0.964 on ABC All-Ops, against 0.835 and
+0.789 for CADFit’s programs. The mesh and STEP rows
+use different inputs and output types.
+4.4. Search analysis and boundary fidelity
+Expert iteration and search complementarity.
+Run
+alone at V = 24, the trained policy recovers 174 of the
+533 ABC-EVAL files exactly, against 155 for the imitation
+policy (paired exact test, p = 0.000157). On Fusion 360
+Gallery designs, the median conditional code length of pro-
+grams found by the trained policy decreases from 1.76 bits
+under the imitation policy to 0.09 bits under the trained pol-
+icy, while programs found by Boolean search cost 7.58 bits
+under the trained policy. The two searches therefore find
+different programs. Component ablations and search-cost
+analyses appear in the appendix.
+6
+
+
+748 parts
+CADBench 348
+Input
+Method
+Params
+IND
+≥.95
+OSC
+FeatR95
+Verified
+Exact
+IoU
+SIoU
+Time
+points
+CAD-Recode v1.5 [48]
+1.54B
+.482
+.110
+.188
+.050
+7
+3
+.544
+.471
+points
+cadrille-RL [28]
+2.21B
+.641
+.134
+.208
+.064
+6
+1
+.689
+.583
+points
+Abra-CAD
+17.2M
+.609
+.250
+.320
+.058
+0
+0 (260†)
+.654
+.561
+mesh
+CADENA [24]
+2.21B
+.672
+.332
+.392
+.173
+18
+4
+.703
+.606
+mesh
+StepCAD [39]
+1.55B∗
+.546
+.136
+.213
+.085
+11
+4
+.663
+.548
+177
+mesh
+CADFit [40]
+0.3B∗
+.444
+.302
+.445
+.326
+66
+0
+.545
+.469
+1,804
+mesh
+Abra-CAD, search only
+17.2M
+.648
+.594
+.672
+.607
+273
+99
+.820
+.696
+338
+mesh
+Abra-CAD
+17.2M
+.864
+.814
+.793
+.731
+274
+102 (539†)
+.937
+.794
+338
+drawing
+Ortho2CAD RL [21]
+8.77B
+.334
+.008
+.069
+.005
+1
+0
+.443
+.323
+drawing
+Abra-CAD
+1.67M
+.744
+.349
+.449
+.132
+0
+0 .799
+.662
+68
+B-rep
+Abra-CAD
+2.74M
+.736
+.673
+.789
+.751
+417
+403
+.868
+.728
+256
+Table 1. Programs from every input. Each program is replayed in the kernel and scored against the reference; failures score zero. The 748
+single-solid ABC parts are 400 ABC-EVAL files and 348 CADBench parts; the last three columns use the 348, with CADBench’s official
+scorer for mean IoU and SIoU. Time: mean search or prediction seconds per part on the 348 parts, for methods that search or optimize
+per part (for our mesh route, surface reconstruction is excluded; end-to-end times are in the appendix) (ours on CPU workers of a 2× Intel
+Xeon 8352Y server, StepCAD on an NVIDIA L4 GPU with 12 vCPUs, CADFit on an NVIDIA RTX PRO 6000 GPU with 48 vCPUs).
+IND: normalized volume IoU (mean); ≥.95: share of parts; OSC, FeatR95: Sec. 3.4, over each row’s eligible parts (appendix); Verified:
+outputs passing the boundary check (a separate test from Exact); Exact: programs with |IoU −1| ≤10−5 to the reference; †programs that
+replay our reconstructed solid exactly (routes that reconstruct a solid first). Search only omits the section-stack fallback. Point baselines
+receive their native 256 points, ours 8,192 oriented points. Params: learned parameters of the networks the scored route uses (∗backbone
+only). Bold: best per input group. Shading marks ours.
+Method
+V = 20
+V = 100
+Gallery agent (published)† [55]
+62.3
+67.5
+Trained policy
+67.5
+74.4
+Boolean search (no learned parameters)
+80.1
+83.0
+Boolean search + trained policy
+81.6
+86.5
+Table 2. Program recovery from B-reps. Volume-exact pro-
+grams (%) on the 1,725 Fusion 360 Gallery test designs within
+V kernel evaluations. †Reported in its own environment, where V
+counts environment steps. Further baselines and subsets are in the
+appendix.
+Boundary fidelity.
+The distinction between volume fit
+and surface preservation is visible in Table 1:
+cadrille
+reaches 0.641 IND but only 0.208 OSC and 0.064 FeatR95.
+On one part, removing a 0.2 mm chamfer leaves volume IoU
+at 0.99994 but lowers OSC to 0.704, since OSC weights
+small patches as much as large ones.
+Figure 3 illus-
+trates which source features survive different reconstruction
+routes.
+5. Limitations
+The recovery of exact construction programs depends on
+the operations supported by our tool vocabulary.
+While
+target-derived extrusions, revolutions and finishing oper-
+ations cover many mechanical parts, geometries requir-
+ABC Extrude
+ABC All-Ops
+Method
+Input
+low
+med
+high low
+med high
+CADFit [40]
+mesh
+.973
+.835
+.835 .934 .789 .789
+CADEvolve [13]
+mesh
+.928
+.548
+.621 .855 .541 .480
+CAD-Recode [48]
+mesh
+.917
+.424
+.540 .837 .485 .415
+cadrille [28]
+mesh
+.911
+.485
+.554 .840 .514 .430
+Abra-CAD
+mesh
+.996
+.983
+.988 .993 .972 .964
+Abra-CAD, search only†
+mesh
+.996
+.978
+.980 .989 .956 .857
+Abra-CAD, with fallback† mesh
+.996
+.979
+.990 .991 .972 .958
+Abra-CAD
+STEP 1.000 1.000 .999 .997 .970 .876
+exact programs
+STEP
+2,499
+1,391
+Table 3. CADBench. Median aligned IoU per face-count tier
+(1,000 designs each; failures score zero). Published rows are from
+CADBench [11]. Our first mesh row is the selected solid; the
+search-only and with-fallback rows score the returned programs,
+without and with the section-stack fallback. The STEP rows re-
+turn programs, with the number of exact programs out of 3,000
+per split.
+†On the 348-design CADBench sample (58 per tier).
+DeepCAD and Fusion 360 are in the appendix. Shading marks
+ours.
+ing unsupported freeform constructions remain challenging.
+Furthermore, a program that reproduces the target geometry
+need not recover the original modeling history or its design
+constraints.
+For meshes, point clouds and drawings, reconstruction
+quality also depends on how accurately the input geometry
+7
+
+
+unreadable output
+failed
+failed
+failed
+Reference
+9 features
+21 features
+19 features
+40 features
+284 features
+87 features
+Points (256)
+CAD-Recode
+IoU 0.782
+FeatR95 0.00
+OSC 0.26
+IoU 0.345
+FeatR95 0.00
+OSC 0.18
+counted as 0
+IoU 0.553
+FeatR95 0.00
+OSC 0.13
+IoU 0.000
+FeatR95 0.00
+OSC 0.09
+IoU 0.299
+FeatR95 0.00
+OSC 0.03
+cadrille
+IoU 0.856
+FeatR95 0.00
+OSC 0.27
+IoU 0.704
+FeatR95 0.00
+OSC 0.23
+IoU 0.509
+FeatR95 0.00
+OSC 0.07
+IoU 0.561
+FeatR95 0.00
+OSC 0.07
+IoU 0.337
+FeatR95 0.00
+OSC 0.12
+IoU 0.329
+FeatR95 0.01
+OSC 0.04
+Mesh
+CADENA
+IoU 0.971
+FeatR95 0.56
+OSC 0.78
+IoU 0.909
+FeatR95 0.10
+OSC 0.53
+IoU 0.668
+FeatR95 0.05
+OSC 0.31
+IoU 0.000
+FeatR95 0.00
+OSC 0.08
+IoU 0.649
+FeatR95 0.01
+OSC 0.20
+IoU 0.619
+FeatR95 0.08
+OSC 0.19
+CADFit
+IoU 0.881
+FeatR95 0.67
+OSC 0.69
+IoU 0.010
+FeatR95 0.38
+OSC 0.42
+IoU 0.931
+FeatR95 0.47
+OSC 0.65
+counted as 0
+counted as 0
+counted as 0
+StepCAD
+IoU 0.920
+FeatR95 0.00
+OSC 0.38
+IoU 0.102
+FeatR95 0.00
+OSC 0.05
+IoU 0.384
+FeatR95 0.00
+OSC 0.05
+IoU 0.655
+FeatR95 0.00
+OSC 0.06
+IoU 0.647
+FeatR95 0.00
+OSC 0.13
+IoU 0.260
+FeatR95 0.00
+OSC 0.01
+Ours
+IoU 1.000  exact
+FeatR95 1.00
+OSC 1.00
+IoU 0.989
+FeatR95 0.43
+OSC 0.62
+IoU 0.993
+FeatR95 0.68
+OSC 0.89
+IoU 1.000  exact
+FeatR95 1.00
+OSC 1.00
+IoU 0.997
+FeatR95 1.00
+OSC 0.99
+IoU 0.832
+FeatR95 0.14
+OSC 0.49
+Drawing
+Ours
+IoU 0.987
+FeatR95 0.22
+OSC 0.73
+IoU 0.901
+FeatR95 0.19
+OSC 0.49
+IoU 0.763
+FeatR95 0.05
+OSC 0.47
+IoU 0.743
+FeatR95 0.00
+OSC 0.46
+IoU 0.510
+FeatR95 0.00
+OSC 0.25
+IoU 0.568
+FeatR95 0.00
+OSC 0.19
+B-rep
+Ours
+IoU 1.000  exact
+FeatR95 1.00
+OSC 1.00
+IoU 0.995
+FeatR95 0.71
+OSC 0.97
+IoU 1.000  exact
+FeatR95 1.00
+OSC 1.00
+IoU 1.000  exact
+FeatR95 1.00
+OSC 1.00
+IoU 0.849
+FeatR95 0.89
+OSC 0.86
+IoU 0.674
+FeatR95 0.29
+OSC 0.47
+tier 1
+13 faces
+tier 2
+40 faces
+tier 3
+42 faces
+tier 4
+150 faces
+tier 4
+386 faces
+tier 4
+163 faces
+Reference features:
+hole
+fillet
+chamfer
+blend
+boss
+pad
+pocket
+void
+channel
+turned step
+round profile
+flat
+step level
+riser
+recess
+plate
+freeform surface
+not recovered (coverage < .95 on a face)
+Figure 3. Programs from every input on single-solid ABC parts across face-count tiers; columns follow Table 1. Reference faces are
+colored by recognized feature, and an output keeps a feature’s color where every face of that feature is covered. Below each output are its
+IND (labeled IoU), FeatR95 and OSC (best per row in bold); exact marks volume-exact programs, and failed outputs count as zero.
+can be recovered. Section-stack programs provide an exe-
+cutable fallback when more compact constructions cannot
+be found, although their sequences of extrusions may be
+less intuitive for subsequent editing. Finally, boundary and
+feature-level measurements depend on geometric tolerances
+and, for recognized features, the source surface representa-
+tion.
+6. Conclusion
+We presented Abra-CAD, a geometry-guided framework
+for recovering executable CAD programs from different ge-
+ometric observations. Our central insight is that an observed
+B-rep already contains the geometry needed to define can-
+didate construction operations, reducing program recovery
+to a search over how those operations are selected and com-
+bined. By coupling efficient Boolean search with a com-
+pact learned policy, Abra-CAD recovers construction pro-
+grams from B-reps without predicting their numerical pa-
+rameters.
+The framework also extends to meshes, point
+clouds and orthographic drawings through geometric recon-
+struction, while boundary- and feature-level evaluation cap-
+tures details that volumetric agreement alone can overlook.
+8
+
+
+More broadly, this approach opens a promising direction
+for CAD automation: combining retrieval from domain-
+specific STEP libraries with program recovery to transform
+existing geometric assets into reusable construction pro-
+grams. Such systems could exploit the precision and diver-
+sity of available engineering models without requiring large
+generative models to reconstruct every design from scratch.
+References
+[1] Aravindakshan Ananthakrishnan, Anush Bharathi, V. Dha-
+ranivendhan, and Ramanathan Muthuganapathy.
+CAD-
+RAG: A multi-modal retrieval augmented framework for
+user editable 3d CAD model generation. Journal of WSCG,
+33(1–2):99–110, 2025. 3
+[2] Thomas Anthony, Zheng Tian, and David Barber. Thinking
+fast and slow with deep learning and tree search. In NeurIPS,
+2017. 3, 5, 15, 35
+[3] Mohammadmehdi Ataei, Farzaneh Askari, Kamal Rahimi
+Malekshan, and Pradeep Kumar Jayaraman. Zero-to-CAD:
+Agentic synthesis of interpretable CAD programs at million-
+scale without real data. arXiv preprint arXiv:2604.24479,
+2026. 4, 5, 15
+[4] Jean-Philippe Bauchet and Florent Lafarge. Kinetic shape
+reconstruction. ACM Transactions on Graphics, 39(5):1–14,
+2020. 35
+[5] Anush Bharathi,
+Ananthakrishnan A, and Ramanathan
+Muthuganapathy. MM-CAD: A multi-modal CAD dataset
+and benchmark for cross-modal geometric learning. Com-
+puter Graphics Forum, 45(5):e70523, 2026. 3, 32
+[6] CadQuery Contributors. CadQuery. Version 2.8 used in this
+work. 4, 5, 19, 35
+[7] Nicolas Carion, Francisco Massa, Gabriel Synnaeve, Nicolas
+Usunier, Alexander Kirillov, and Sergey Zagoruyko. End-to-
+end object detection with transformers. In ECCV, 2020. 3
+[8] Anne-Laure Chauve, Patrick Labatut, and Jean-Philippe
+Pons. Robust piecewise-planar 3D reconstruction and com-
+pletion from large-scale unstructured point data. In CVPR,
+pages 1261–1268, 2010. 35
+[9] Cheng Chen, Jiacheng Wei, Tianrun Chen, Chi Zhang, Xi-
+aofeng Yang, Shangzhan Zhang, Bingchen Yang, Chuan-
+Sheng Foo, Guosheng Lin, Qixing Huang, and Fayao Liu.
+CADCrafter:
+Generating computer-aided design models
+from unconstrained images. In Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition,
+pages 11073–11082, 2025. 2
+[10] Anna C. Doris, Md Ferdous Alam, Amin Heyrani Nobari,
+and Faez Ahmed.
+CAD-Coder: An open-source vision-
+language model for computer-aided design code generation.
+arXiv preprint arXiv:2505.14646, 2025. 29
+[11] Anna C. Doris, Jacob Thomas Sony, Ghadi Nehme, Era Syla,
+Amin Heyrani Nobari, and Faez Ahmed.
+CADBench: A
+multimodal benchmark for AI-assisted CAD program gener-
+ation. arXiv preprint arXiv:2605.10873, 2026. 6, 7, 23, 24,
+32, 33, 34
+[12] Tao Du, Jeevana Priya Inala, Yewen Pu, Andrew Spielberg,
+Adriana Schulz, Daniela Rus, Armando Solar-Lezama, and
+Wojciech Matusik. InverseCSG: Automatic conversion of
+3D models to CSG trees. ACM Transactions on Graphics,
+37(6), 2018. 3
+[13] Maksim Elistratov, Marina Barannikov, Gregory Ivanov,
+Valentin Khrulkov, Anton Konushin, Andrey Kuznetsov,
+and Dmitrii Zhemchuzhnikov.
+CADEvolve:
+Creating
+realistic CAD via program evolution.
+arXiv preprint
+arXiv:2602.16317, 2026. 6, 7, 24, 34
+[14] Kevin Ellis, Maxwell Nye, Yewen Pu, Felix Sosa, Josh
+Tenenbaum, and Armando Solar-Lezama. Write, execute,
+assess: Program synthesis with a REPL. In NeurIPS, 2019.
+arXiv:1906.04604. 3
+[15] Kevin Ellis, Catherine Wong, Maxwell Nye, Mathias Sablé-
+Meyer, Lucas Morales, Luke Hewitt, Luc Cary, Armando
+Solar-Lezama, and Joshua B. Tenenbaum.
+DreamCoder:
+Bootstrapping inductive program synthesis with wake-sleep
+library learning. In PLDI, 2021. arXiv:2006.08381. 3, 5, 35
+[16] Aditya Ganeshan, R. Kenny Jones, and Daniel Ritchie. Im-
+proving unsupervised visual program inference with code
+rewriting families. In ICCV, pages 15745–15755, 2023. 35
+[17] Haoxiang Guo, Shilin Liu, Hao Pan, Yang Liu, Xin Tong,
+and Baining Guo.
+ComplexGen: CAD reconstruction by
+B-Rep chain complex generation.
+ACM Transactions on
+Graphics, 41(4):1–18, 2022. 35
+[18] Hao Guo, Xiaoshui Huang, Jiacheng Hao, Yunpeng Bai,
+Hongping Gan, and Yilei Shi. BrepGiff: Lightweight gen-
+eration of complex B-rep with 3D GAT diffusion. In CVPR,
+pages 26587–26596, 2025. 3
+[19] Hao-Xiang Guo, Yang Liu, Hao Pan, and Baining Guo. Im-
+plicit conversion of manifold B-Rep solids by neural halfs-
+pace representation. ACM Transactions on Graphics, 41(6):
+1–15, 2022. 35
+[20] Wentao Hu, Jia Zheng, Zixin Zhang, Xiaojun Yuan, Jian Yin,
+and Zihan Zhou. PlankAssembly: Robust 3D reconstruction
+from three orthographic views with learnt shape programs.
+In ICCV, 2023. 3, 35
+[21] Aditya Joglekar, Amit Regmi, Kenji Shimada, and Lev-
+ent Burak Kara. Ortho2CAD: 3D CAD generation from or-
+thographic drawings using vision language models. arXiv
+preprint arXiv:2607.08891, 2026. 3, 6, 7, 18, 29, 30
+[22] R. Kenny Jones, Homer Walke, and Daniel Ritchie. PLAD:
+Learning to infer shape programs with pseudo-labels and ap-
+proximate distributions. In CVPR, 2022. 35
+[23] Soslan Kabisov, Vsevolod Kirichuk, Andrey Volkov, Gen-
+nadii Savrasov, Marina Barannikov, Anton Konushin, An-
+drey Kuznetsov, and Dmitrii Zhemchuzhnikov.
+CADRea-
+soner: Iterative program editing for CAD reverse engineer-
+ing. In Findings of CVPR, 2026. arXiv:2603.29847. 34
+[24] Soslan Kabisov, Gennadiy Savrasov, Maksim Elistratov, An-
+tonio Rodriguez, Daniil Ignatiev, Nikita Gavrilov, et al. CA-
+DENA: Stepwise CAD reverse engineering. arXiv preprint
+arXiv:2608.00799, 2026. 2, 6, 7, 18, 25, 28, 32, 33, 35
+[25] Mohammad Sadil Khan, Elona Dupont, Sk Aziz Ali,
+Kseniya Cherenkova, Anis Kacem, and Djamila Aouada.
+CAD-SIGNet: CAD language inference from point clouds
+using layer-wise sketch instance guided attention. In CVPR,
+pages 4713–4722, 2024. arXiv:2402.17678. 2
+9
+
+
+[26] Mingi Kim, Yongjun Kim, Jungwoo Kang, and Hyungki
+Kim.
+BrepCoder: A unified multimodal large language
+model for multi-task B-rep reasoning.
+arXiv preprint
+arXiv:2602.22284, 2026. 3, 34
+[27] Sebastian Koch et al. ABC: A big CAD model dataset for
+geometric deep learning. In CVPR, 2019. arXiv:1812.06216.
+6, 32
+[28] Maksim Kolodiazhnyi, Denis Tarasov, Dmitrii Zhemchuzh-
+nikov, Alexander Nikulin, Ilya Zisman, Anna Vorontsova,
+et al.
+cadrille: Multi-modal CAD reconstruction with re-
+inforcement learning. In ICLR, 2026. arXiv:2505.22914. 2,
+6, 7, 18, 24, 28
+[29] Aldo Laurentini. The visual hull concept for silhouette-based
+image understanding. IEEE Transactions on Pattern Analy-
+sis and Machine Intelligence, 16(2):150–162, 1994. 35
+[30] Lingxiao Li, Minhyuk Sung, Anastasia Dubrovina, Li Yi,
+and Leonidas J. Guibas.
+Supervised fitting of geometric
+primitives to 3D point clouds. In CVPR, pages 2647–2655,
+2019. 35
+[31] Pu Li, Jianwei Guo, Huibin Li, Bedrich Benes, and Dong-
+Ming Yan.
+SfmCAD: Unsupervised CAD reconstruction
+by learning sketch-based feature modeling operations.
+In
+CVPR, pages 4671–4680, 2024. 2
+[32] JianFei Liang, FaZhi He, RuBin Fan, YiYang Chu, and Xi-
+aohu Yan. CADCL: Reconstruct parametric CAD models
+from B-rep via contrastive learning. Journal of Computa-
+tional Design and Engineering, 12(10):176–184, 2025. 3
+[33] Yilin Liu, Jiale Chen, Shanshan Pan, Daniel Cohen-Or, Hao
+Zhang, and Hui Huang. Split-and-Fit: Learning B-Reps via
+structure-aware Voronoi partitioning. ACM Transactions on
+Graphics (Proc. SIGGRAPH), 2024. arXiv:2406.05261. 2
+[34] Yujia Liu, Anton Obukhov, Konrad Schindler, and Jan Dirk
+Wegner.
+Point2CAD: Reverse engineering CAD models
+from 3D point clouds. In CVPR, 2024. 2, 35
+[35] Yang Liu, Daxuan Ren, Yijie Ding, Jianmin Zheng, and Fang
+Deng. Bidirectional query-driven generation of parametric
+CAD sketch. In CVPR, pages 3176–3185, 2026. 3
+[36] Weijian Ma, Shuaiqi Chen, Yunzhong Lou, Xueyang Li, and
+Xiangdong Zhou. Draw step by step: Reconstructing CAD
+construction sequences from point clouds via multimodal
+diffusion. In CVPR, pages 27154–27163, 2024. 2
+[37] Swapnil Nagnath Mahajan, Karthik Krishna M., and Ra-
+manathan Muthuganapathy.
+OrthoCAD-322K: A cross-
+modal approach for retrieving 3d CAD models from or-
+thographic views using a graph-based framework on a de-
+veloped large-scale dataset. Computers & Graphics, 132:
+104357, 2025. 3
+[38] Liangliang Nan and Peter Wonka. PolyFit: Polygonal sur-
+face reconstruction from point clouds. In Proceedings of the
+IEEE International Conference on Computer Vision, pages
+2353–2361, 2017. 2, 35
+[39] Ghadi Nehme and Faez Ahmed.
+StepCAD: Mesh-to-
+CAD code generation via LLM policy and geometry-guided
+search. arXiv preprint arXiv:2610.03799, 2026. 2, 6, 7, 18
+[40] Ghadi Nehme, Eamon Whalen, and Faez Ahmed. CADFit:
+Precise mesh-to-CAD program generation with hybrid opti-
+mization. arXiv preprint arXiv:2605.01171, 2026. 2, 6, 7,
+18, 24, 25, 32, 33
+[41] Open Cascade SAS. Open CASCADE Technology. Version
+7.9.3. 4, 35
+[42] Vladislav Pyatov, Gleb Bobrovskikh, Saveliy Galochkin,
+Nikita Boldyrev, Oleg Voynov, Alexander Filippov, Gonzalo
+Ferrer, Peter Wonka, and Evgeny Burnaev. CADFS: A big
+CAD program dataset and framework for computer-aided de-
+sign with large language models. In CVPR, 2026. 2
+[43] Charles R. Qi, Hao Su, Kaichun Mo, and Leonidas J. Guibas.
+PointNet: Deep learning on point sets for 3D classification
+and segmentation. In CVPR, 2017. 3
+[44] Dacheng Qi, Chenyu Wang, Jingwei Xu, Tianzhe Chu, Zibo
+Zhao, Wen Liu, et al. Pointer-CAD: Unifying B-Rep and
+command sequences via pointer-based edges & faces selec-
+tion. In CVPR, 2026. arXiv:2603.04337. 3
+[45] Dafei Qin, Rui Xu, Zeyu Shen, Kaichun Qiao, Hongyang
+Lin, Qixuan Zhang, Huaijin Pi, Lan Xu, Jingyi Yu, Wenping
+Wang, and Taku Komura. ParaCAD: Autoregressive B-Rep
+shape generation with parametric surfaces. In SIGGRAPH
+Conference Papers, 2026. arXiv:2607.17093. 34
+[46] Quiddity contributors.
+Quiddity: Geometry-only feature
+recognition for STEP and B-rep, 2026. Version 0.5.0. 5,
+31
+[47] J. Rissanen. Modeling by shortest data description. Auto-
+matica, 14(5):465–471, 1978. 35
+[48] Danila Rukhovich, Elona Dupont, Dimitrios Mallis, Kseniya
+Cherenkova, Anis Kacem, and Djamila Aouada.
+CAD-
+Recode: Reverse engineering CAD code from point clouds.
+In ICCV, 2025. arXiv:2412.14042. 2, 6, 7, 18, 24, 25, 28
+[49] Hiroshi Sakurai and David C. Gossard. Solid model input
+through orthographic views.
+ACM SIGGRAPH Computer
+Graphics, 17(3):243–252, 1983. 35
+[50] Vadim Shapiro and Donald L. Vossler. Construction and op-
+timization of CSG representations. Computer-Aided Design,
+23(1):4–20, 1991. 3
+[51] Byeong-Seok Shin and Yeong Gil Shin. Fast 3D solid model
+reconstruction from orthographic views.
+Computer-Aided
+Design, 30(1):63–76, 1998. 35
+[52] Mikaela Angelina Uy, Yen-yu Chang, Minhyuk Sung,
+Purvi Goel, Joseph Lambourne, Tolga Birdal, and Leonidas
+Guibas. Point2Cyl: Reverse engineering 3D objects from
+point clouds to extrusion cylinders. In CVPR, 2022. 35
+[53] Xilin Wang, Jia Zheng, Yuanchao Hu, Hao Zhu, Qian Yu,
+and Zihan Zhou. From 2D CAD drawings to 3D paramet-
+ric models: A vision-language approach.
+In AAAI, 2025.
+arXiv:2412.11892. 3
+[54] Michael A. Wesley and George Markowsky. Fleshing out
+projections. IBM Journal of Research and Development, 25
+(6):934–954, 1981. 35
+[55] Karl D. D. Willis, Yewen Pu, Jieliang Luo, Hang Chu, Tao
+Du, Joseph G. Lambourne, Armando Solar-Lezama, and
+Wojciech Matusik. Fusion 360 gallery: A dataset and en-
+vironment for programmatic CAD construction from human
+design sequences.
+ACM Transactions on Graphics (SIG-
+GRAPH), 40(4), 2021. arXiv:2010.02392. 2, 3, 6, 7, 14,
+16, 17, 23, 34
+[56] Rundi Wu, Chang Xiao, and Changxi Zheng. DeepCAD: A
+deep generative network for computer-aided design models.
+In ICCV, 2021. arXiv:2105.09492. 4
+10
+
+
+[57] Xianghao Xu, Wenzhe Peng, Chin-Yi Cheng, Karl D. D.
+Willis,
+and Daniel Ritchie.
+Inferring CAD model-
+ing sequences using zone graphs.
+In CVPR, 2021.
+arXiv:2104.03900. 2, 3, 14, 23, 34
+[58] Xiaolong Yin, Xingyu Lu, Jiahang Shen, Jingzhe Ni, Hai-
+long Li, Ruofeng Tong, Min Tang, and Peng Du.
+RL-
+CAD: Reinforcement learning training gym for revolu-
+tion involved CAD command sequence generation. arXiv
+preprint arXiv:2503.18549, 2025. 2, 3, 14, 23, 34
+[59] Shuming Zhang, Zhidong Guan, Hao Jiang, Tao Ning, Xi-
+aodong Wang, and Pingan Tan. Brep2Seq: a dataset and hi-
+erarchical deep learning network for reconstruction and gen-
+eration of computer-aided design models. Journal of Com-
+putational Design and Engineering, 11(1):110–134, 2024. 3,
+35
+[60] Shengdi Zhou, Tianyi Tang, and Bin Zhou. CADParser: A
+learning approach of sequence modeling for B-Rep CAD. In
+IJCAI, pages 1804–1812, 2023. 3, 35
+11
+
+
+Appendix
+This appendix gives further analysis of the main results
+and details of the experiments summarized in the main pa-
+per. It is organized as follows. Section A discusses the
+main results by route and by learned component. Section B
+covers program recovery from B-reps: the action families,
+Boolean search, the policy and its training, recovery on the
+Fusion 360 Gallery and ABC-EVAL, wall time and model
+size, stand-alone CadQuery programs, and ablations. Sec-
+tions C, D, and E report the CADBench, mesh-and-point,
+and drawing experiments. Section F defines the boundary
+metrics, and Sec. G describes the ABC-EVAL protocol and
+the external baselines. Section H discusses additional re-
+lated work, and Sec. I breaks down the results by part com-
+plexity. Finally, Sec. J describes the entity representation
+and program execution, and Sec. K gives description-length
+diagnostics. References to tables, figures, and sections of
+the main paper say so explicitly.
+Terms.
+In addition to the terms in the main paper, we use
+the following. The Carrier route assembles a solid from
+fitted and predicted carriers (the analytic surfaces underly-
+ing faces, not trimmed to face boundaries). A section stack
+fuses extrusions of profiles fitted to successive mesh slices.
+The Full pool chooses among all candidates by their fit to
+the input mesh, whereas the Restricted pool does the same
+without section stacks and patch candidates.
+The prior-
+ity selector instead takes the first usable candidate, starting
+with the Carrier route. A patch candidate corrects a candi-
+date solid using prisms over the pieces where it differs from
+the input mesh. Each prism is added or cut, and it is kept
+only if it improves the fit to the input mesh. The mesh route
+in the main paper selects its solid using the Full pool and re-
+turns the shorter of two programs (Sec. D, Mesh programs).
+The imitation policy imitates synthetic programs, while the
+trained policy is obtained after 30 rounds of expert itera-
+tion. A kernel evaluation replays a new program prefix in
+the CAD kernel. A program is volume-exact when its fresh
+replay satisfies | IoU −1| ≤10−5 against the reference. Un-
+less stated otherwise, volume-exactness is measured against
+the reference; the † mark in Table 1 of the main paper in-
+stead counts programs whose replay reproduces the route’s
+own reconstructed solid exactly, rather than the reference.
+IND measures volume IoU after centering each solid on its
+own bounding box and scaling it uniformly by the inverse of
+its largest side; failures score zero throughout. IND there-
+fore ignores errors in overall position and size, but not in
+proportions. Training-side and training-validation parts are
+drawn from our training sources and are not test parts.
+A. Further analysis of the main results
+This section examines main-paper Tables 1 and 2 in more
+detail by route and by learned component. Later sections
+give the details of each experiment.
+Mesh route:
+search programs and section stacks.
+Without section stacks, mesh search alone reaches a mean
+IND of .648 on the 748 parts, compared to .672 for CA-
+DENA. The paired bootstrap 95% interval of the difference,
+−.023 [−.058, +.011], includes zero. Search alone scores
+higher on every other metric in main-paper Table 1: the
+share of parts with IND of at least .95 is .594 versus .332,
+OSC is .672 versus .392, FeatR95 is .607 versus .173, Veri-
+fied is 273 versus 18, and Exact is 99 versus 4. On the 348
+CADBench parts, IoU and SIoU are .820 and .696 versus
+.703 and .606. Search alone produces no valid output on
+182 parts compared to 131 for CADENA; over valid out-
+puts alone, the means are .857 and .814. Split by subset,
+the difference is −.134 [−.178, −.090] on the 400 ABC-
+EVAL files and +.104 [+.052, +.156] on the 348 CAD-
+Bench parts. Adding the section-stack fallback returns a
+section-stack program for 337 parts and a search program
+for 360. The remaining 51 parts have no output, 47 of them
+because they lack an input mesh. Mean IND rises from .648
+to .864, and Exact increases from 99 to 102. Section stacks
+are executable CadQuery programs made of many slabs.
+The returned search programs reach a mean IND of .968
+with a median of 1 action and 34 output faces, whereas the
+returned section stacks reach .884 with a median of 10 fea-
+tures and 224 faces. Written as scripts, section stacks use a
+median of 101 CadQuery operations, compared to 3 opera-
+tions and 23.5 output faces for CADENA’s programs on the
+ABC-EVAL parts (Table 39). When we score the route on
+the solids built by stand-alone scripts of its search programs
+rather than our interpreter’s replay, mean IND is .839 in-
+stead of .864, and the share of parts with IND of at least .95
+is .789 instead of .814 (Table 14). We give the selection rule
+in Sec. D (Mesh programs). In the named-edit test, section
+stacks pass more often than search programs (77.5% against
+67.5%); when the same edit is applied on the same parts,
+neither leads significantly (p = .22 and .18). The route
+is built for clean meshes: under 0.5% vertex jitter on 100
+parts, its mean IND falls from .954 to .537, below cadrille-
+RL and CADENA (.667 each). Under CADBench’s milder
+published noisy-mesh protocol, it keeps a mean CADBench
+IoU of .806 and a median of .923 on 96 parts, against a clean
+mean of .944 (Sec. D). See Tables 37, 26, 39, 16 and 28.
+Fusion 360 Gallery and the Gallery agent.
+Main-paper
+Table 2 places our 86.5% next to the 67.5% reported by the
+Gallery agent in its own environment, which differs from
+ours in kernel, exactness test, and budget unit. When we
+12
+
+
+run the agent with its released weights in our runtime, under
+our counter, and on the same 1,725 designs, it recovers 998
+designs (57.9%) at V = 100, compared to 1,492 (86.5%)
+for our full solver. Our solver recovers 505 designs that
+the agent misses, whereas the agent recovers 11 that our
+solver misses. This gain comes from pairing the search with
+a larger target-derived tool set. Restricted to face extrusions,
+the action family the agent uses, Boolean search recovers
+890 designs. Adding revolves raises this count to 1,273,
+and the full tool set reaches 1,431. Because V counts only
+replays of new program prefixes, we also compare wall time
+on the same machine with all computation included. Within
+60 s, our solver recovers 1,444 designs compared to 912 for
+the agent, and the median time per design is 11.4 s versus
+26.7 s. Under the same wall-time limits, Boolean search
+with face extrusions alone recovers nearly as many designs
+as the agent within 60 s (887 versus 912) and fewer within
+600 s (888 versus 998). On the 938 designs whose designer
+sequence has at least two extrusions, it recovers more than
+the agent at both limits. Sections B.3 and B.4 report the
+paired tests, the kernel operations behind V , a live run of
+the full solver, and the agent’s results on the 748 parts. See
+Tables 6, 21, 9 and 11.
+Contribution of the learned components.
+Adding the
+trained policy to Boolean search recovers 61 more Gallery
+designs at V
+=
+100 (paired bootstrap 95% interval
+[+46, +76]).
+On the 748 parts, the full solver recovers
+403 compared to 400 for Boolean search alone. When run
+alone on the 533 ABC-EVAL files, the trained policy helps
+most at small budgets, recovering 88 files versus 67 for the
+imitation policy at V
+= 1, 174 versus 155 at V
+= 24
+(p = .00016), and 181 versus 173 at V = 100 (p = .077).
+The drawing correction network raises mean IND over the
+carve program from .615 to .689 on the 400 ABC-EVAL
+files and from .748 to .807 on the 348 CADBench parts,
+while OSC and FeatR95 barely change. On the Ortho2CAD
+test sets, it raises the scores from .885 and .823 to .893 and
+.831. Across sizes from 2.74M to 125M parameters, B-
+rep policies recover 122 to 138 of 293 training-side parts
+at V = 100, and three seeds of the smallest model alone
+span 122 to 135. Section B.4 lists the networks behind each
+row of main-paper Table 1 along with their sizes and run
+times. See Tables 6, 21, 7, 29 and 20, and Secs. B.3 and E.
+Inputs of the point and drawing comparisons.
+Our
+point route takes 8,192 oriented points, whereas the point
+baselines take their native 256.
+Given 256 points, our
+route reaches .556 IND compared to .641 for cadrille-RL.
+For drawings, Ortho2CAD takes sheets from its own re-
+leased generator, which prints bounding-box dimensions.
+Our route takes sheets in the same layout without dimen-
+sion text. When evaluated on sheets from Ortho2CAD’s
+Method and selection
+IND ≥.95 OSC FeatR95 Exact Fail.
+All 748 parts, 256 input points
+CAD-Recode v1.5, greedy
+.482
+.110
+.188
+.050
+3
+212
+best of 8, fit to its points
+.611
+.124
+.207
+.055
+2
+89
+best of 8, by reference IND .646
+.139
+.213
+.061
+2
+62
+cadrille-RL, greedy
+.641
+.134
+.208
+.064
+1
+59
+best of 8, fit to its points
+.662
+.146
+.210
+.064
+1
+57
+best of 8, by reference IND .683
+.158
+.219
+.070
+1
+57
+96 of the 748 parts, mesh input
+CADENA, one rollout
+.692
+.323
+.427
+.202
+0
+18
+best of 4, own reward
+.738
+.365
+.450
+.232
+0
+14
+Ours, 8,192 points, 748 parts
+.609
+.250
+.320
+.058
+0
+155
+Ours, mesh, 748 parts
+.864
+.814
+.793
+.731
+102
+64
+Table 4. Sampling more programs from the baselines. Greedy
+and one-rollout rows repeat main-paper Table 1 on the same parts.
+Best of N keeps one of N sampled programs, chosen by fit to
+the method’s own input (for CADENA, its own reward, the fit to
+its input mesh) or, as an upper bound for the baselines, by IND
+against the reference. On clean meshes, which are tessellations of
+the reference, that bound uses about the same information as our
+mesh selector, which ranks candidates by fit to the input mesh. The
+CADENA rows cover 96 parts, 48 from ABC-EVAL and 48 from
+CADBench, stratified by tier. Failures score zero; Fail. counts
+parts without a scorable output.
+generator across all 748 parts, our route scores .725 IND
+compared to .334 for Ortho2CAD RL, a paired difference
+of +.39 [+.37, +.41]. On the drawings from Ortho2CAD’s
+own test sets, our route scores .893 on DeepCAD and .831
+on Fusion 360, compared to .776 and .560 for Ortho2CAD
+RL. See Tables 25, 30 and 29, and Sec. E.
+Sampling more programs from the baselines.
+Our
+routes search for minutes per part, whereas CAD-Recode
+v1.5 and cadrille-RL decode one program in about 10 s and
+CADENA runs one rollout in about 80 s. Table 4 gives them
+more samples. CAD-Recode v1.5 and cadrille-RL sample
+eight programs per part on all 748 parts, and CADENA
+samples four rollouts on 96 of them. Sampling helps ev-
+ery baseline, CAD-Recode most: its failures fall from 212
+to 89 and its mean IND rises from .482 to .611 (+.129
+[+.109, +.149]). cadrille-RL rises from .641 to .662 (+.021
+[+.015, +.028]), which widens its lead over our point route
+(.609), and CADENA rises from .692 to .738 on its 96 parts
+(+.046 [+.017, +.082]). Choosing by IND against the ref-
+erence, an upper bound, raises CAD-Recode and cadrille-
+RL to .646 and .683. No baseline gains an exact program,
+and OSC rises by at most .025. On all 748 parts, sampling
+leaves CAD-Recode and cadrille-RL well below our mesh
+route (.864), and CADENA’s gain on its 96 parts (+.046) is
+small next to its gap to our mesh route in main-paper Table 1
+(.192).
+13
+
+
+Returned programs and stand-alone scripts.
+Exact
+means volume-exact against the reference.
+Verified is a
+separate test: the output passes the bidirectional boundary
+check at τ = 10−3, whether or not it is exact. Programs
+from the B-rep route are action lists on the target’s faces,
+which an emitter writes as stand-alone CadQuery scripts.
+Section-stack and drawing programs are CadQuery scripts
+by construction. On test parts, the emitted scripts repro-
+duce the program’s solid within 10−5 for 97.8% of the
+Gallery programs and 91.1% of the programs on the 748
+parts. When scored on the solids built by these scripts, the
+full solver recovers 1,471 of the 1,725 Gallery designs at
+V = 100 instead of 1,492, the B-rep row of main-paper Ta-
+ble 1 reaches .681 IND instead of .736, and the mesh row
+reaches .839 instead of .864. The B-rep counts on the 748
+parts measure different quantities. Exact and the emitter
+check count programs returned within V = 100; the other
+columns of the row score the program that each part returns
+within its wall limit, which can come after V = 100. Main-
+paper Table 1 counts 403 programs that are volume-exact
+within V = 100 under our interpreter’s replay. Boolean
+search alone reaches 400 within V = 100 and 424 with no
+limit on V (Table 21). With no limit on V , the stand-alone
+scripts for the row’s outputs are volume-exact on 417 parts
+(see the text after Table 14). The emitter check evaluates
+the 560 programs returned within V = 100: 529 are written
+as scripts, and 393 produce a volume-exact solid (Tables 13
+and 15). The row returns a program for 674 parts, of which
+668 build a solid; 605 of these give a valid, scorable output,
+so the row records 143 failures (Table 37). In the named-
+edit test, 67.5% of our B-rep search programs, 77.5% of our
+section stacks, and 68.5% of CAD-Recode v1.5 programs
+pass all three checks. When the same edit, defined from
+the reference part, is applied on 150 parts where all three
+return a program, they pass on 38%, 33% and 25% (search
+programs against CAD-Recode, p = .010); on 150 parts
+drawn from all 748, they pass on 29%, 35% and 21%. See
+Tables 32, 13, 14, 15, 16, 17 and 39.
+B. Program recovery from B-reps
+Actions.
+Table 5 lists the action families and the geomet-
+ric source of each operand. Every action names faces of T
+by their index in the kernel’s face map. X extrudes a target
+face directly, bringing its outer and inner loops along with
+it. XD instead takes its profile from the defeatured solid Td,
+allowing a profile interrupted by blends, holes, or chamfers
+to be extruded whole while later actions restore the removed
+features. Together, X and XD form the extrusion family in
+the main paper. Revolve sections are also cut from Td. The
+policy uses all eight families, while Boolean search uses X,
+XD, H, and R for the body and F, C, S, and H for finishing.
+Face extrusions and revolves follow prior work [55, 57, 58];
+holes, fillets, chamfers, shells, and defeatured bodies extend
+this tool set. Table 21 adds these families to Boolean search
+one at a time.
+B.1. Boolean search
+Probes and bits.
+The probe set combines uniform vol-
+ume probes with face-pair probes. We draw 1,024 points
+uniformly in the bounding box of T, padded by 2% of its
+diagonal, using a per-part seed. For each target face, we
+also take up to three interior points p from a 10 × 10 grid
+inside its trim, yielding p −ϵn (inside or on T) and p + ϵn
+(outside), where ϵ = 2 · 10−4 of the diagonal. The kernel
+classifies every probe against T. We compute tool bits an-
+alytically for X and XD using a two-dimensional trim test
+of the profile plus a height or half-space test, and with the
+kernel classifier for H and R. We drop tools with no inside
+bit, merge tools with identical bits, and keep at most 20,000
+tools.
+Beam search and refinement.
+Search starts from roots
+formed by a single X, XD, or R tool as a new body. At each
+depth, we apply every tool to every state with join (OR),
+cut (AND-NOT), or intersect (AND), and merge states with
+identical bits.
+The distance to T is the popcount of the
+XOR between bit vectors, with face-pair and refinement bits
+weighted 4×. The beam keeps 512 states up to depth 16 and
+returns up to ten zero-distance programs, which the kernel
+replays in turn. If a replay is not volume-exact, we add
+three probes in each of the ten largest pieces of the kernel
+differences T \ U and U \ T and restart the beam, up to five
+refinements. Search stops at the first volume-exact program
+whose solid places every sampled target face on its bound-
+ary; otherwise it returns the first volume-exact program, or
+none if no replay is volume-exact. Probe agreement is exact
+Boolean algebra on the chosen points, while kernel replay
+decides whether a program rebuilds T.
+Features.
+When T has blends, holes, or chamfers, the
+body stage can target Td. Finishing actions (F, C, S, and
+H) are then searched over action sets with a beam of width
+3, capped at 160 kernel calls.
+Budget accounting.
+Each kernel evaluation replays a new
+program prefix, so later programs that share an existing pre-
+fix pay only for their new prefixes. Wall time includes all
+stages, whereas the evaluation counter does not charge for
+probe scoring, tool construction, defeaturing, probe classi-
+fication, counterexample differences, the face test, symme-
+try detection, policy featurization, or network calls. Policy
+search stops when it reaches V evaluations. Boolean search
+runs to its wall limit and then applies V to its recorded
+count; a missing record is charged V , and the policy re-
+ceives the remaining budget. We run the released Gallery
+agent in our runtime under the same counter. On average,
+14
+
+
+Family
+Operand and its geometric source in the target T
+Possible effects
+Used by
+Extrude (X)
+Prism of a planar target face, outer and inner loops included, up to
+another target plane: the exact distance if the planes are parallel,
+otherwise a long prism clipped by that plane’s half-space
+new body, join, cut, inter-
+sect
+both solvers
+Extrude from the de-
+featured solid (XD)
+As X, but the profile is the face of the defeatured solid Td that is
+coplanar with the target face and contains its center
+new body, join, cut, inter-
+sect
+both solvers
+Hole (H)
+Cylinder from a concave cylindrical face flagged as a hole (blind
+holes included): axis, radius and axial extent of the face
+cut
+both solvers∗
+Revolve (R)
+Side 0: the section of Td by a half-plane through the face’s axis,
+revolved; side 1: the envelope on the cut side
+join or new body (side 0),
+cut (side 1)
+both solvers
+Fillet (F)
+Edges of the current solid between the blend’s two support sur-
+faces; radius from the blend face
+finishes the current solid
+both solvers∗
+Chamfer (C)
+Chamfer distances from the target chamfer face
+finishes the current solid
+both solvers∗
+Shell (S)
+Removes the rim face; wall thickness from the distance between
+the rim face’s two wires
+finishes the current solid
+both solvers∗
+Pattern (P)
+Repeats the previous action’s tool by a symmetry of T (rotation,
+reflection or translation), found by a Boolean common of T with
+its transformed copy
+repeat
+policy only
+Table 5. B-rep action families. Every operand is read or derived from faces of the target T (the first STEP root); no network predicts a
+numeric value. For B-spline blend faces, the fillet radius comes from a constant-curvature estimate on the face. The defeatured solid Td is
+produced from T by removing blend, hole, and chamfer faces with Open CASCADE defeaturing. The first action must create a new body,
+and pattern is not applied after F, C, or S. The action set does not include loft, draft, or extrusion along a curved path. ∗In Boolean search,
+F, C, and S are used only in the finishing stage, while H is used in both the body and finishing stages (Sec. B.1); Boolean search never uses
+P.
+Boolean search takes 213.2 s per part on ABC-EVAL and
+185.4 s on CADBench ABC All-Ops.
+B.2. Policy and expert iteration
+Network.
+The policy is a 2.74M-parameter graph trans-
+former (2,741,908 parameters; width 168, four layers, six
+heads). Each target face has 740 input features: its sur-
+face type, 100 sampled positions and normals on a UV
+grid, 100 inside/on bits, and 32 descriptors (axis, offset, ra-
+dius, area, perimeter, edge counts by convexity, and hole,
+blend, chamfer, and rim flags).
+Faces connect through
+shared edges, carrying shortest-path hop buckets and eight
+attributes per edge. After every step, we encode the current
+solid with the same features. Parameter-free comparisons
+of target and current face samples (coverage, distances, and
+inside/outside shares) enter per target face, per current face,
+and per pair. A shared encoder combines edge-conditioned
+message passing with attention biased by adjacency, hops,
+and edge attributes, and cross-attention lets target faces read
+the current solid. Output heads predict the action family
+first and then its arguments: start face, end face conditioned
+on the start face, and operation for X and XD; one face for
+H, F, C, and S; a face and side for R; and a symmetry for
+P. Each family’s argument probabilities are normalized over
+its valid actions. The network has no value head.
+Imitation and expert iteration.
+We train the imitation
+policy on Zero-to-CAD [3], a set of synthetic CAD pro-
+grams generated by language-model agents. Each round
+of expert iteration [2] draws 192 fresh Zero-to-CAD train-
+ing targets without reuse and runs one best-first search per
+target with the current policy, capped at 24 kernel evalua-
+tions and 120 s. We accept a program when search reaches
+a volume-exact solid (10−5), followed by a replay check
+at IoU ≥.999. On the accepted states, the update min-
+imizes the negative log-likelihood of the accepted actions
+plus 0.02 times the exact KL divergence to the imitation pol-
+icy over valid actions, with unit weight on every accepted
+step. Each round trains for two epochs of eight minibatches
+with AdamW (learning rate 3 · 10−5, gradient clip 1). Dur-
+ing rounds 21–30, search solves about 46% of its targets
+(roughly 89 accepted programs per round), while the per-
+state KL grows from .59 in rounds 1–10 to 1.48 in rounds
+21–30. We use the policy after 30 rounds. During search,
+we pool sibling actions that build the same tool with the
+same operation and avoid expanding states already reached.
+The near-uniform control runs the same search using the
+trained policy at temperature 100.
+B.3. Recovery on the Fusion 360 Gallery and ABC-
+EVAL
+Gallery subsets.
+The 982 release designs are the official
+test designs with a released extrude-only sequence. The
+1,405 designs pass the official static filter, and the remain-
+ing 320 complete the 1,725 test designs (982 ⊂1,405 ⊂
+1,725). Because we reconstructed the 982 and 1,405 sub-
+15
+
+
+Gallery release subset (982)
+Gallery full split (1,725)
+ABC single solids (400)
+Method
+V = 1
+V = 100
+No 1-op
+V = 20
+V = 100
+V = 24
+V = 100
+Verified100
+Gallery agent (published)† [55]
+–
+–
+–
+62.3%
+67.5%
+–
+–
+–
+Gallery agent (released, our runtime)
+681
+783
+–
+902
+998
+–
+81
+–
+Near-uniform policy
+374
+756
+–
+–
+–
+–
+–
+–
+Imitation policy
+472
+798
+117
+–
+–
+104
+121
+117
+Trained policy
+638
+869
+130
+1,165
+1,283
+120
+127
+123
+Boolean search
+–
+–
+–
+1,382
+1,431
+–
+–
+–
+Boolean search + trained policy
+–
+–
+–
+1,408
+1,492
+–
+171
+–
+live run of the full solver
+–
+–
+–
+1,406
+1,490
+–
+–
+–
+Table 6. Program recovery from B-reps, all solvers and subsets. Volume-exact programs (| IoU −1| ≤10−5 on fresh kernel replay)
+found within V kernel evaluations. Under one shared budget, the full solver runs Boolean search first and passes any unused budget to the
+trained policy. “Live run of the full solver” runs this combination directly; the other combined counts are assembled from standalone traces
+of the two solvers. The released Gallery agent runs in our runtime with its released weights, on the same designs and under our counter; it
+uses face extrusions only. No 1-op reports recovery on the 217 release designs for which none of our solvers finds a one-operation solution.
+The ABC columns cover the 400 single-solid files from the 533-file ABC-EVAL set (first STEP root); Verified100 requires both volume
+exactness and the boundary check against the whole file. †Results from Willis et al. [55] (Table 3) in their own environment, where the
+budget counts environment steps in the Fusion 360 Gym; with augmented training, the agent reaches 64.5% at 20 steps (their Table 4). –:
+not run or not reported.
+sets ourselves, they differ from the 1,412-design extrude-
+only list of Willis et al.; only the 1,725 split shares the same
+denominator as the published agent. On the 1,405 designs,
+combined search recovers 1,219 at V = 20 and 1,283 at
+V
+= 100, compared with 1,198 and 1,234 for Boolean
+search alone; on the 320 designs, combined search recovers
+189 and 209 against 184 and 197. On all 1,725 designs at
+V = 100, the trained policy adds 61 recoveries to Boolean
+search (Table 6), even though its training data contains no
+Fusion 360 design. This 61-design gain at V = 100 has a
+paired bootstrap 95% interval of [+46, +76] over 10,000 re-
+samples, with all 61 discordant designs favoring combined
+search (exact McNemar test, p ≈9 × 10−19); at V = 20,
+the gain is +26 [+17, +37].
+When we run the released
+Gallery agent with its released weights in our runtime un-
+der our counter on the same 1,725 designs, it recovers 902
+designs at V = 20 and 998 at V = 100 (52.3% and 57.9%),
+compared with 1,408 and 1,492 for the full solver. Its pub-
+lished rates in its own environment are 62.3% and 67.5%.
+Because the two settings differ in kernel, exactness test, and
+budget unit, only the same-runtime rates compare directly
+with ours. At V = 100, the full solver uniquely recovers
+505 designs while the agent uniquely recovers 11. Because
+the agent uses face extrusions alone, it recovers 783 of the
+982 release designs but only 80 of the 320 designs outside
+the static filter. When we count a design only if the solid
+of its stand-alone script is volume-exact to the input, the
+full solver recovers 1,391 designs at V = 20 and 1,471 at
+V = 100 (Table 14).
+ABC-EVAL, all 533 files.
+At V = 24, the budget used in
+each expert-iteration search (Sec. B.2), the imitation policy
+Kernel evaluations V
+1
+8
+24
+100
+All 533 files
+Imitation policy
+67
+138
+155
+173
+Trained policy
+88
+157
+174
+181
+Gains / losses
+23 / 2
+22 / 3
+22 / 3
+12 / 4
+Paired exact test, p
+.00002
+.00016
+.00016
+.077
+400 single-solid files
+Imitation policy
+34
+89
+104
+121
+Trained policy
+50
+105
+120
+127
+Table 7.
+Policy search alone on ABC-EVAL, by budget.
+Volume-exact programs within V kernel evaluations, with sibling
+actions pooled as in the main paper. Gains / losses: files recov-
+ered only by the trained policy / only by the imitation policy; the
+paired exact test uses these files. The reference is the first STEP
+root (Sec. G).
+recovers 155 volume-exact programs and the trained pol-
+icy recovers 174 (152 by both, 22 only by the trained pol-
+icy, and three only by the imitation policy). At V = 100,
+those counts are 173 and 181. Table 7 reports the full budget
+curve for policy search alone. The trained policy recovers
+more files at every budget, with the widest margin at small
+budgets: 88 against 67 at V = 1. Within 21 evaluations,
+it already matches the imitation policy’s V = 100 count
+(173). Across the 169 files recovered by both policies at
+V = 100, the trained policy uses fewer evaluations on 63
+and more on 14.
+On the 748 parts from main-paper Table 1, we run the
+released Gallery agent on the same B-rep inputs in our run-
+time under our counter. It recovers 219 volume-exact pro-
+grams with a mean IND of .555, compared with 403 pro-
+16
+
+
+Method
+IND ≥.95 OSC FeatR95 Verified Exact
+Gallery agent [55] .555
+.366
+.507
+.448
+223
+219
+Abra-CAD
+.736
+.673
+.789
+.751
+417
+403
+Table 8. Program recovery from B-rep input on the 748 parts
+of main-paper Table 1. Both methods take the B-rep as input
+and are evaluated in our runtime under the same kernel-evaluation
+counter at V = 100. The Gallery agent uses its released weights.
+Columns follow main-paper Table 1, and failures score zero. Our
+row is the B-rep row from main-paper Table 1.
+grams and .736 for our B-rep route (Table 8); our route
+uniquely recovers 185 parts and the agent uniquely recov-
+ers one. On the 400 ABC-EVAL files, the agent recovers
+81 parts against 171 (Table 6). Main-paper Sec. 4.2 com-
+pares the 102 Exact programs from our mesh route with the
+point, mesh, and drawing baselines in main-paper Table 1,
+each of which returns at most four. For B-rep input, the ex-
+ternal method is the Gallery agent, with the 219 programs
+reported above.
+B.4. Wall time and model size
+On the Gallery, Boolean search takes a median of 1.7 s and a
+mean of 16.7 s per design on the 1,405 static-filter designs,
+and 7.8 s and 67.6 s on the remaining 320 designs (Table 9).
+Running the trained policy alone takes a median of 6.58 s
+on the 982 release designs and 47.53 s on the 320, averaging
+9.99 kernel evaluations per design on the 982 at V = 100.
+Table 10 lists runtime and learned parameter counts for each
+method; external methods ran on GPUs, whereas ours ran
+on CPU workers. The Time column of main-paper Table 1
+reports the mean time per part on the 348 CADBench parts,
+matching the 348-part columns of Table 10. For our mesh
+rows this measures search over the selected solid, and for
+our drawing row it measures prediction time. CADENA’s
+rollout time on these parts is 87.7 s, which is not printed in
+main-paper Table 1. The end-to-end columns of Table 10
+report total time from input to returned program on the 748
+parts. On the 701 parts with an input mesh, the mesh route
+takes a median of 1,299 s and a mean of 1,455 s per part.
+Because process start-up is not recorded, these figures are
+lower bounds. Our mesh route is small in parameters but
+not fast: end to end, it takes a mean of 1,455 s per part on
+CPU workers, against 10 to 78 s on a GPU for CADENA,
+CAD-Recode, cadrille-RL and Ortho2CAD RL, 177 s for
+StepCAD and 1,860 s for CADFit (Table 10). Across all
+748 parts, the B-rep route averages 331.2 s per part with
+a median of 94.8 s on CPU workers (Table 10, end-to-end
+columns). Each row of main-paper Table 1 uses the follow-
+ing learned networks. The mesh and point rows combine
+the point network (11.74M), the candidate-stage face pol-
+icy (2.75M), and the trained B-rep policy (2.74M), totaling
+17.2M parameters. The B-rep row uses only the trained pol-
+Trained policy, release subset (982)
+Solved within 1 s
+0
+Solved within 5 s
+171
+Solved within 10 s
+675
+Solved within 60 s
+857
+Solved within 300 s
+869
+Median seconds per design
+6.58
+Mean kernel evals., V = 100
+9.99
+Trained policy, 320 designs outside the static filter
+Median seconds per design
+47.53
+Boolean search, seconds per design (median / mean / P90)
+1,405 static-filter designs
+1.7 / 16.7 / 29.2
+320 remaining designs
+7.8 / 67.6 / 188.7
+All 1,725 test designs, ours (full solver) / Gallery agent
+Solved within 1 s
+0 / 0
+Solved within 5 s
+0 / 223
+Solved within 10 s
+542 / 476
+Solved within 60 s
+1,444 / 912
+Solved within 300 s
+1,484 / 995
+Median seconds per design
+11.4 / 26.7
+Table 9. Search wall time on the Fusion 360 Gallery. Each de-
+sign uses one CPU process. The upper blocks report the trained
+policy alone; the imitation policy has a median of 4.94 s on the
+release subset. The middle block reports Boolean search. Wall
+time includes uncharged work such as probe scoring, tool con-
+struction, and defeaturing. The bottom block compares our full
+solver (Boolean search followed by the trained policy) against the
+released Gallery agent on the same machine, with all computation
+included in wall time. A design counts as solved within a time
+limit if it is recovered at V = 100 and its total wall time, in sec-
+onds per design, is within that limit; the median is computed over
+all 1,725 designs. Table 11 reports seconds to the volume-exact
+program instead.
+icy, and the drawing row uses only the correction network
+(1.67M). Main-paper Fig. 1 also shows the completion net-
+work (11.83M), which appears only in Carrier-route abla-
+tions and diagnostics (Table 18, block B1, and Tables 27
+and 41) and is not used by any row of main-paper Table 1.
+We describe the candidate-stage face policy, which Fig. 1
+omits, in Sec. D.
+Same wall time, face extrusions only.
+Because the re-
+leased Gallery agent uses only face extrusions, Table 11
+compares it at the same wall times against Boolean search
+restricted to face extrusions and against the full solver.
+Within 60 s, face-extrusion search and the agent recover
+similar numbers of designs, 887 against 912, with 305 re-
+covered only by the search and 330 only by the agent (ex-
+act McNemar test, p = .34). Within 600 s, the agent re-
+covers more designs, 998 against 888 (253 against 363,
+p = 1.1 × 10−5).
+On the 938 designs whose designer
+sequence has at least two extrusions, face-extrusion search
+leads at both limits: 471 against 289 within 60 s (247 against
+65, p = 3.9 × 10−26) and 471 against 326 within 600 s
+17
+
+
+Learned
+348 parts
+748 parts, end to end
+Method
+Input
+parameters
+Mean s
+Median s
+Mean s
+Median s
+Hardware
+Abra-CAD
+mesh
+17.2M
+337.8
+95.7
+1,455
+1,299
+2× Intel Xeon 8352Y
+Abra-CAD
+points
+17.2M
+–
+–
+–
+–
+same
+Abra-CAD
+B-rep
+2.74M
+256.1
+28.1
+331.2
+94.8
+same
+Abra-CAD
+drawing
+1.67M
+67.5
+48.9
+–
+–
+same
+StepCAD [39]
+mesh
+≈1.55B∗
+177.2
+174.8
+177.3
+174.7
+NVIDIA L4, 12 vCPUs
+CADFit [40]
+mesh
+≈0.3B∗
+1,804.0
+526.9
+1,859.7
+916.5
+NVIDIA T4 and NVIDIA RTX PRO 6000
+CADENA [24]
+mesh
+2.21B
+87.7
+63.4
+77.8
+56.0
+RTX 4090
+CAD-Recode v1.5 [48]
+points
+1.54B
+11.93
+11.09
+12.4
+11.8
+RTX 4090
+cadrille-RL [28]
+points
+2.21B
+7.96
+7.27
+10.3
+9.5
+RTX 4090
+Ortho2CAD RL [21]
+drawing
+8.77B
+–
+26.62
+24.7
+23.7
+NVIDIA L4
+Table 10. Time and model size per method. The 348-part columns use the CADBench parts from Table 1 of the main paper. Their
+per-part times cover different stages across methods. Our times are search worker-seconds (for meshes, the search over the selected solid;
+the 400 ABC-EVAL parts take a mean of 544.2 s), except that our drawing time is prediction time. StepCAD covers model inference and
+search (318 parts returning code), CADFit covers per-part optimization wall time (76 parts reached its 7,200 s cap), and CADENA covers
+rollout time. CAD-Recode and cadrille cover decoding, plus execution on the ABC-EVAL half, and Ortho2CAD covers GPU generation
+(mean not logged). The end-to-end columns give recorded seconds per part from input to returned program. For our mesh route, they cover
+the 701 parts with an input mesh and every stage before and after search; these numbers are lower bounds because process start-up is not
+recorded. B-rep has no reconstruction stage, so its end-to-end time is search and program export. For external methods, the end-to-end
+columns report each method’s own recorded time per part over the parts with a record, without scoring. CADFit ran on the NVIDIA RTX
+PRO 6000 for the 348 parts and on NVIDIA T4 and RTX PRO 6000 GPUs for the 400 ABC-EVAL parts. StepCAD ran on NVIDIA L4
+GPUs for the 348 parts; the GPU used for its ABC-EVAL half was not recorded. External times are measured on the GPUs named, and both
+CADFit and StepCAD require Linux. –: not available. ∗Backbone only: StepCAD’s language model (its encoder count is not available)
+and CADFit’s DINOv2 ViT-L. Our learned components are the point network (11.74M), completion network (11.83M), candidate-stage
+face policy (2.75M), trained B-rep policy (2.74M), and drawing correction network (1.67M). The mesh total of 17.2M counts the point
+network, the candidate-stage face policy, and the trained policy. Search, surface fitting, meshing, and program writers have no learned
+parameters, and no route uses a language model.
+Recovered within (seconds)
+1
+5
+10
+30
+60
+120
+300
+600
+All 1,725 test designs
+Gallery agent (released, our runtime)
+0
+223
+476
+760
+912
+980
+995
+998
+Boolean search, face extrusions only
+699
+850
+872
+884
+887
+887
+887
+888
+Full solver, live run
+612
+1,236
+1,329
+1,422
+1,464
+1,477
+1,487
+1,490
+938 designs with at least two extrusions in the designer’s sequence
+Gallery agent (released, our runtime)
+0
+61
+148
+252
+289
+310
+323
+326
+Boolean search, face extrusions only
+318
+439
+457
+468
+471
+471
+471
+471
+Full solver, live run
+206
+552
+615
+682
+711
+720
+727
+729
+Table 11. Recovery at the same wall time on the Fusion 360 Gallery. A design counts within T seconds when the method’s record
+reaches its volume-exact program within T seconds: the agent and face-extrusion search within V ≤100, the full solver at V = 100; the
+agent’s programs are confirmed by fresh replay. Failures and runs that reach a limit count as not recovered. Face-extrusion search is the
+first row of Table 21. The seconds come from the records of separate runs, not from one controlled timing run, and the agent’s seconds
+include its network calls; its fastest volume-exact design takes 3.0 s. Each method stops at its own limits (100 environment calls for the
+agent, wall limits for our searches), so the counts stop growing there. Table 9 counts the total wall time of each design’s run instead.
+(221 against 76, p = 1.4 × 10−17). The agent’s overall
+lead therefore comes from designs with fewer than two ex-
+trusions. When face-extrusion search succeeds, it finishes
+quickly: it recovers 699 designs within 1 s and has a me-
+dian time of 0.51 s over recovered designs, compared with
+11.1 s for the agent and 1.44 s for the full solver. At every
+time limit on both sets, the full solver recovers more designs
+than the agent.
+Running the full solver live recovers 1,406 of the 1,725
+Gallery designs at V = 20 and 1,490 at V = 100, compared
+with 1,408 and 1,492 composed from the standalone runs
+(Table 6); the two designs that differ at V = 100 hit the
+wall limit in the live run. Counting every kernel call, the full
+solver performs a median of 124 modeling operations per
+18
+
+
+Per design, V = 100
+Mean Median
+P90
+Modeling operations
+394
+124
+1,231
+of which Booleans
+148
+46
+504
+All kernel calls
+98,626
+26,533 251,767
+Table 12. Every kernel operation of the full solver during a live
+run on the 1,725 Fusion 360 Gallery test designs. Modeling oper-
+ations consist of Booleans; prism, revolve, and primitive construc-
+tion; fillet, chamfer, and shell; defeaturing; and unify and copy.
+All kernel calls also count point classifications, classifier setup,
+and geometry queries. Only replays of new program prefixes are
+charged to V ; the remaining operations are not charged, though
+they are counted here.
+Programs
+n Script within 10−5
+Returned volume-exact programs
+591
+588 (99.5%)
+Returned best states (part not solved)
+86
+61 (70.9%)
+All returned programs
+677
+649 (95.9%)
+Every volume-exact program found
+1,425
+1,411 (99.0%)
+Test parts, all returned programs
+Gallery (1,725)
+1,719
+1,682 (97.8%)
+748 parts of main-paper Table 1
+560
+510 (91.1%)
+CADBench DeepCAD
+2,997
+2,954 (98.6%)
+CADBench Fusion 360
+2,943
+2,619 (89.0%)
+CADBench ABC Extrude
+2,853
+2,695 (94.5%)
+CADBench ABC All-Ops
+2,882
+2,258 (78.3%)
+Table 13. Stand-alone CadQuery programs. A deterministic
+emitter writes each B-rep program as a CadQuery script using lit-
+eral sketch coordinates, extents, axes, radii, and angles, with no file
+import. Each script runs alone in a fresh process, and we compare
+its solid against the interpreter’s replay of the same program (ker-
+nel volume IoU within 10−5). Upper block: programs returned by
+the B-rep export for 678 training-side validation parts (one part has
+no output). Lower block: all programs returned on test parts with
+no limit on V (for the 748 parts, those returned within V = 100).
+Here n counts the parts with a returned program, and any program
+the emitter does not write counts against the share.
+design (46 of them Booleans) at both V = 20 and V = 100,
+with means of 286 and 394 (Table 12). Because V counts
+only the program prefixes replayed for checking, most of
+the other calls are point classifications that set up the probes.
+B.5. Stand-alone CadQuery programs
+B-rep programs are action lists whose operands reference
+faces of T. A deterministic emitter writes each program as a
+stand-alone script for CadQuery [6], a Python CAD library
+built on the Open CASCADE kernel. The emitter replays
+the program in our interpreter, records the arguments of ev-
+ery kernel constructor (prism, half-space, cylinder, revolve,
+fillet, chamfer, and thick solid), and outputs each action
+with literal sketch curves (lines, three-point arcs, circles, el-
+liptical arcs, and B-spline edges) in the sketch plane’s frame
+alongside literal extents, axes, radii, and angles. Finishing
+Interpreter
+Scripts
+Gallery (1,725), volume-exact to the input
+V = 20
+1,408
+1,391
+V = 100
+1,492
+1,471
+B-rep row of main-paper Table 1 (748 parts)
+IND
+.736
+.681
+Parts with IND ≥.95
+503
+475
+Mesh row of main-paper Table 1 (748 parts)
+IND
+.864
+.839
+Parts with IND ≥.95
+609
+590
+Table 14. Main-paper Tables 1 and 2 scored on the stand-alone
+scripts. Interpreter: the solid of our interpreter’s replay, as in the
+main paper. Scripts: the solid of the program’s stand-alone Cad-
+Query script, run alone in a fresh process; a program without a
+script, or whose script does not replay, counts as a failure. Gallery:
+designs recovered by the full solver within V whose exported pro-
+gram’s script is volume-exact to the input. B-rep row: every out-
+put of the row, scored with the row’s own scorer. Mesh row: the
+scripts of the 360 returned search programs, scored with the row’s
+own scorer; the returned section stacks are scripts already and keep
+their scores, and parts without an output score zero.
+operations pick edges and faces using literal points. We
+write a script only when running it step by step beside the
+interpreter reproduces the interpreter’s solid. On training-
+side validation parts, 588 of 591 volume-exact programs re-
+play from the script alone within 10−5; across all volume-
+exact programs found on training-side parts, 1,411 of 1,425
+do so (Table 13). On test parts, scripts replay within 10−5
+for 1,682 of the 1,719 programs returned on the Gallery
+(97.8%) and for 510 of the 560 returned on the 748 parts
+(91.1%). On the CADBench splits, this share ranges from
+78.3% on ABC All-Ops to 98.6% on DeepCAD. The me-
+dian script contains 35 lines and 42 numeric literals. These
+scripts carry no sketch constraints; as main-paper Sec. 5
+states, a program that reproduces the target geometry need
+not recover the original modeling history or its design con-
+straints. By construction, section-stack and drawing pro-
+grams are already written as stand-alone CadQuery scripts.
+Table 14 scores main-paper Tables 1 and 2 using the
+solids of the stand-alone scripts. On the Gallery, 1,391 de-
+signs (80.6%) at V = 20 and 1,471 (85.3%) at V = 100
+yield a script whose solid is volume-exact to the input, com-
+pared with 1,408 and 1,492 under the interpreter. Among
+the 21 designs lost at V = 100, 8 have no script and 13
+produce a script solid that is not volume-exact to the input.
+On the 748 parts, we write every output of the B-rep row
+as a script, run it alone, and score it with the row’s scorer.
+Mean IND drops from .736 to .681, and the count of parts
+with IND of at least .95 falls from 503 to 475. Out of the
+674 parts with a program, 557 produce a script that builds a
+valid solid. The drop comes from programs whose script is
+missing or fails to replay, mostly partial programs returned
+19
+
+
+Gallery
+748 parts
+Scripts volume-exact to the input
+Programs
+1,552
+393
+Actions per program, median / mean
+2 / 2.30
+–
+Human extrusions, median / mean
+2 / 2.02
+–
+Shorter than the human sequence
+21.5%
+–
+Equal
+54.5%
+–
+Longer
+24.0%
+–
+Share of programs using each family, %
+X / XD
+69.6 / 10.1 88.3 / 9.9
+H / R
+21.6 / 32.2 8.9 / 20.9
+F / C
+0.6 / 1.8
+6.6 / 1.0
+S / P
+0 / 0.1
+0 / 0.3
+First dimension +10%, script run again
+Scripts written
+1,695
+529
+Scripts with a dimension edited
+1,440
+473
+Edited script returns a solid
+1,393
+451
+Valid solid
+1,384
+447
+Valid solid with a changed volume
+1,270
+403
+Table 15. Program size and editing. Top: solver actions per re-
+turned program with a script volume-exact to the input (Gallery:
+no limit on V ; 748 parts: programs returned within V = 100),
+compared with the extrusions in the Gallery’s human design se-
+quences.
+Our actions also include holes, fillets, and revolves,
+which the extrusion count omits. Middle: share of these programs
+that use each action family (Table 5); each program is counted
+once per family it uses. Bottom: the first dimension literal in each
+script (an extrusion distance, hole radius, revolve angle, or fillet
+radius) is increased by 10%, and the script is run again. Validity is
+checked by the kernel’s shape check, and we make no claim about
+the intended effect of the edit. –: not computed; the 748 parts have
+no human design sequences.
+for parts without a volume-exact program. Across the 530
+parts whose script reproduces the interpreter’s solid within
+10−5, the two IND scores agree within 10−3 on 524. With-
+out a limit on V , 417 of these scripts are volume-exact to
+the input, whereas main-paper Table 1 counts 403 within
+V = 100. We rescore the mesh row in the same way. Its
+337 section-stack programs are CadQuery scripts by con-
+struction and keep their scores, while its 51 parts without
+an output score zero. Running the same emitter on its 360
+search programs produces scripts for 345 parts and none for
+15; every written script replays, and 335 reproduce the inter-
+preter’s solid within 10−5. Scored on script solids, with ev-
+ery program lacking a script scored zero, mean IND across
+the 748 parts falls from .864 to .839, and the share of parts
+with IND of at least .95 drops from .814 to .789 (609 to 590
+parts). Over the 360 parts with a search program, mean IND
+drops from .968 to .915.
+Measured in solver actions, the 1,552 Gallery programs
+whose scripts are volume-exact to the input have lengths
+close to the designers’ extrusion sequences: both have a
+median of 2, with our program shorter on 21.5% of designs,
+equal on 54.5%, and longer on 24.0% (Table 15). Measured
+Ours
+Share of 200 programs, % Search Stacks CAD-Recode
+A dimension is edited
+83.5
+89.5
+94.5
+Rebuilt: returns a solid
+81.5
+89.0
+91.0
+Valid
+81.5
+82.5
+71.0
+Intended change
+73.5
+88.5
+88.0
+Other faces preserved
+75.0
+84.0
+90.5
+All three
+67.5
+77.5
+68.5
+Table 16. Named-edit test. In each program, the first hole radius,
+or else the first extrusion distance, is raised by 10% and the script
+is run again. Valid: the kernel’s shape check passes. Intended: the
+named feature changes by exactly the edit (the hole’s radius, or
+the extent of the extruded body). Preserved: every face not pro-
+duced by the edited operation keeps its surface. All three: valid,
+intended and preserved. Programs without such a dimension count
+as failures. Search: our B-rep search programs on the Gallery and
+the 748 parts, with a script that reproduces the program’s solid.
+Stacks: our mesh route’s section stacks on the 748 parts. CAD-
+Recode v1.5: its programs on the 748 parts. Each group holds the
+first 200 programs of a seeded draw whose unedited script runs.
+in CADBench’s CadQuery operations, our scripts are long
+because every sketch curve is written as a literal. On the
+276 CADBench parts among the 748 that have a script, the
+median is 68 operations (72 for volume-exact scripts), com-
+pared with 16 for cadrille-RL, 29 for CAD-Recode, 42 for
+Ortho2CAD RL, 48 for StepCAD, and 77 for CADFit on
+the same parts. When we raise the first dimension of each
+script by 10%, 1,270 of the 1,440 edited Gallery scripts and
+403 of the 473 on the 748 parts rebuild into a valid solid
+with a changed volume.
+The test in Table 15 checks validity only, whereas Ta-
+ble 16 also checks that each edit produces its named effect
+across 200 programs per group. All three checks pass on
+67.5% of our B-rep search programs, 77.5% of our section
+stacks, and 68.5% of CAD-Recode v1.5 programs. Under
+this test, no group is clearly more editable: section stacks
+pass most often, while our search programs and CAD-
+Recode perform similarly. By edit type, all three checks
+pass for 63 of 85 hole radii and 72 of 82 extrusion distances
+in our search programs, 70 of 85 and 85 of 94 in section
+stacks, and 60 of 90 and 77 of 99 in CAD-Recode programs.
+Our search programs fail most often on the intended change
+of a hole radius, whereas CAD-Recode fails most often on
+validity, with 40 of its 182 rebuilt solids invalid.
+The same edit on the same parts.
+In Table 16, the groups
+contain different parts, and each program’s own first hole
+radius or extrusion distance is edited. Table 17 instead de-
+fines one edit from the reference part and applies it to every
+method on the same parts. Across 150 parts drawn from
+those where all three methods return a program, our B-rep
+search programs pass on 57 (38%), section stacks pass on
+20
+
+
+Ours
+Parts, of 150
+Search Stacks CAD-Recode
+Drawn from parts with a program from all three
+Pass
+57
+49
+37
+No matching element
+59
+71
+94
+No runnable script
+17
+18
+11
+Fails a check
+17
+12
+8
+Drawn from all 748 parts
+Pass
+44
+52
+32
+No matching element
+44
+63
+94
+No runnable script
+38
+23
+23
+Fails a check
+24
+12
+1
+Table 17. The same edit on the same parts. The edit is defined
+from the reference part: its largest through-hole radius, or else its
+extent along the main extrusion axis, is raised by 10%. A program
+must contain the matching element (a hole of that radius on that
+axis, or an extrusion spanning that extent); the edited script must
+then rebuild a valid solid with the intended change and every other
+face preserved. Search: our B-rep search programs, from the B-
+rep. Stacks: the section-stack candidate our mesh route builds for
+the part, from the mesh. CAD-Recode v1.5: its program from 256
+points. In the lower block, a part without a program counts as
+having no runnable script.
+49 (33%), and CAD-Recode v1.5 passes on 37 (25%). Our
+search programs pass where CAD-Recode fails on 38 parts,
+while the reverse happens on 18 parts (exact McNemar test,
+p = .010). Against section stacks, the split is 20 to 12
+(p = .22). Across 150 parts drawn from all 748, the pass
+counts are 44 (29%), 52 (35%), and 32 (21%), respectively.
+On this sample, section stacks beat CAD-Recode 34 to 14
+(p = .006), our search programs beat CAD-Recode 26 to
+14 (p = .081), and search programs and section stacks split
+10 to 18 (p = .18). For every method, the most common
+failure is a program with no element matching the refer-
+ence feature, such as no single extrusion spanning the part’s
+height. On the shared parts, the hole edit passes on 34 of
+68 parts for our search programs and 35 of 68 for section
+stacks. The height edit passes on 23 of 82 parts for our
+search programs and 14 of 82 for section stacks.
+B.6. Ablations
+Table 18 groups the ablations by component.
+Expert it-
+eration improves policy-only recovery at small budgets
+(A), though at V
+= 100 its gain on the 533 files nar-
+rows to 181 against 173 (12 gains and four losses, p =
+.077).
+Each Carrier-route component raises mean IND
+(B1), though the gain from learned completion (+.0085,
+95% CI [−.0095, +.0263]) is within noise. Among the can-
+didate rules, selecting by input fit gives the highest overlap
+and boundary scores (B2). Block C links code length to
+search effort on the 982 release designs and supplies the
+medians in main-paper Sec. 4.4 (1.76, 0.09, and 7.58 bits).
+A. What expert iteration adds (ABC-EVAL, volume-exact at V = 24)
+533 files
+400 files
+Imitation policy
+155
+104
+Trained policy
+174
+120
+Gains / losses
+22 / 3
+18 / 2
+Paired exact test, p
+.00016
+.0004
+B1. Carrier route, one part at a time (ABC-EVAL, 533)
+IND
+#≥.95
+Cells from fitted surfaces only
+.532
+194
++ analytic extrude and revolve proposals
+.573
+225
++ learned completion
+.582
+236
++ guarded face merging (Carrier route)
+.635
+249
+B2. Selecting among candidates (ABC-EVAL, 533)
+IND
+OSC
+FeatR95
+Verified
+Carrier route, no merging, no selection
+.582
+.619
+.450
+67
+Priority selector
+.729
+.658
+.498
+77
+Restricted pool (no section stacks)
+.693
+.508
+.317
+61
+Section stacks only
+.781
+.737
+.655
+162
+Full pool
+.834
+.789
+.693
+167
+Input mesh returned (reference)
+.856
+.950
+1.000
+442
+C. What code length explains (Gallery 982)
+Spearman with calls
+Median bits
+code
+depth
+imit.
+trained
+Programs needing > 1 call (n = 231)
+.868
+.418
+All recoveries
+.677
+.839
+Programs found by the trained policy
+1.76
+.09
+Programs found by Boolean search
+5.05
+7.58
+D. Policy search settings (ABC-EVAL 533, volume-exact at V = 24)
+on
+off
+p
+Pooling, trained policy
+174
+166
+.008
+Table 18. Ablations grouped by component. A: paired exact
+tests on all 533 files (first STEP root) and on the 400 single-solid
+files. B1: Carrier-route components added one at a time. B2:
+candidate-solid selection rules. Verified counts outputs that pass
+the boundary check (out of 476–481 eligible parts), whether exact
+or not. The Full pool selects by fit to the input mesh. The input
+mesh is a tessellation of the reference; returning it serves as an
+upper reference that produces no solid or program. C: rank cor-
+relation between policy calls and either the trained policy’s con-
+ditional code length or program depth, together with the median
+conditional code length of the same programs under both poli-
+cies. D: policy search with and without pooling sibling actions
+that build the same tool with the same operation (8 and 0 discor-
+dant parts). Shading marks our default configurations. Blocks B1
+and B2 come from an earlier checkpoint of the mesh route (as in
+Table 27); the learned completion in B1 is not used by any row of
+main-paper Table 1.
+Here, 7.58 bits is the median under the trained policy across
+all programs that Boolean search finds on these 982 designs,
+including designs that the trained policy also recovers rather
+than only those found by Boolean search alone. Under the
+imitation policy, the same programs take 5.05 bits.
+Expert iteration on training-side parts.
+On 512 Zero-
+to-CAD validation parts, the imitation policy solves 183
+parts at 24 calls and 234 at 100 calls.
+The trained pol-
+icy solves 258 parts at 100 calls, and its 24-call count al-
+ready exceeds the imitation policy’s 100-call count. On 278
+21
+
+
+Volume-exact within
+8 calls 24 calls 100 calls
+A. Thirty more rounds (512 parts)
+Trained policy (start)
+214
+254
+282
+Plain recipe
+212
+260
+282
+Partial credit
+210
+252
+277
+Step contrast
+204
+250
+279
+Partial credit and step contrast
+207
+253
+280
+Corrected coverage input
+218
+260
+282
+B. Anti-collapse recipe (503 parts)
+Imitation policy
+–
+180
+231
+Trained policy
+–
+234
+254
+Anti-collapse recipe
+–
+212
+243
+C. Policy size (imitation policies, 512 parts)
+2.7M parameters
+–
+183
+234
+39M parameters
+–
+187
+–
+Table 19. Variants of expert iteration (training-side). Volume-
+exact solves on the 512 Zero-to-CAD training-validation parts. A:
+each arm starts from the trained policy and trains 30 more rounds
+on the same targets, with the plain recipe; with partial credit, which
+also imitates the best partial program of a failed search; with a
+step contrast loss on the evaluated children of expanded states;
+with both; or with a corrected coverage input to the policy. B:
+a recipe that learns from search solves except those found at the
+first call, fills half of each batch with imitation data and imitates
+the synthetic program of a failed target; parts with a record for all
+three policies. C: imitation policies of two sizes. Each block is a
+separate evaluation; parts without a valid record count as unsolved.
+The search of block A skips repeated states and finishing actions
+that select nothing; the text’s count for the trained policy (258 at
+100 calls) comes from a search without these two checks. –: not
+reported.
+ABC training-validation parts, the trained policy solves 171
+against 154 at 24 calls (22 gains and five losses) and 180
+against 171 at 100 calls. Most newly solved parts were near
+misses before training. Across the 512 Zero-to-CAD parts,
+recovery drops from 71% for 7–16 faces to 38% above 30
+faces.
+Variants of expert iteration (training-side).
+Table 19
+compares alternative training recipes on the same 512
+training-validation parts. In block A, no arm solves more
+parts at 100 calls than the starting trained policy. At 24 calls,
+neither the plain recipe (p = .23) nor the corrected coverage
+input (p = .12) differs significantly from the starting policy
+in a paired test. Partial credit, the step contrast loss, and
+both together solve no more parts than the plain recipe at
+any budget. The step contrast loss does alter how search
+spends its calls: in 100-call searches, the share of calls
+that lose a built target face or change nothing drops from
+37.7% to 29.7%. The training searches provide a larger
+comparison because every arm searches the same fresh tar-
+gets in each round, about 5,000 per arm in total. Against
+the plain recipe, partial credit solves 2,732 against 2,728
+Parameters
+Val. loss
+Exact, V =24 Exact, V =100
+2.74M (3 seeds) 1.100 / 1.123 / 1.092 110 / 105 / 108 135 / 126 / 122
+12.4M
+1.049
+106
+131
+39.1M (2 seeds)
+1.056 / 1.045
+106 / 109
+133 / 134
+125M (2 seeds)
+1.029 / 1.041
+115 / 115
+138 / 132
+Table 20. B-rep policy size (training-side). The same design and
+demonstrations at four sizes; volume-exact recoveries out of 293
+training-side validation parts under the same search. Three seeds
+of the smallest policy span 122 to 135 at V =100.
+of 5,015 targets, the step contrast loss solves 2,748 against
+2,738 of 5,120, and the corrected input solves 2,753 against
+2,738 of 5,127. The anti-collapse recipe solves fewer parts
+than the trained policy, gaining 13 and losing 35 at 24 calls
+(p = .0021) and gaining 13 while losing 24 at 100 calls
+(p = .099). A 39M imitation policy solves 187 parts at 24
+calls, compared with 183 for the 2.7M policy. None of these
+variants clearly improves on the plain recipe.
+Policy size (training-side).
+Table 20 evaluates the B-
+rep policy at four sizes, from 2.74M to 125M parameters,
+trained on the same demonstrations and searched with the
+same budget on 293 training-side validation parts. Although
+validation loss falls with size from about 1.10 to about 1.03,
+exact recoveries at 100 evaluations stay between 122 and
+138, whereas three seeds of the smallest policy alone span
+122 to 135. At 24 evaluations, the largest policy is ahead
+(115 against 105 to 110). On 300 additional ABC training
+parts, all four sizes recover 196 to 203 parts. A 1.26M pol-
+icy also matches the 2.74M one, and the 39M policy in Ta-
+ble 19 (block C) gains 4 parts. We therefore use the 2.74M
+policy. We did not compare sizes for the point, completion,
+or drawing networks.
+When we add tool families to Boolean search one at a
+time without the policy, revolves give the largest single gain
+on every set (Table 21). At V = 100, the full tool set
+recovers 1,431 Gallery designs compared with 890 using
+face extrusions alone, and 1,896 of the 3,000 CADBench
+Fusion 360 designs compared with 1,219. On CADBench
+DeepCAD, face extrusions alone already recover 2,850 of
+3,000. On the 748 parts, defeaturing with only hole fin-
+ishing lowers recovery from 394 to 363, while the full tool
+set recovers 400 at V = 100 and 424 without a limit on V .
+Face extrusions and revolves are the tool families from prior
+work (Sec. B, Actions). Together, the families added here
+(holes, XD bodies, and fillet, chamfer, and shell finishing)
+raise recovery at V = 100 from 1,273 to 1,431 Gallery de-
+signs, from 388 to 400 on the 748 parts, and from 1,711 to
+1,896 CADBench Fusion 360 designs. Adding the trained
+policy raises these counts to 1,492, 403, and 1,968 (Table 6,
+main-paper Table 1, and Table 23). Shell finishing appears
+in none of the programs whose scripts are volume-exact to
+22
+
+
+Gallery (1,725)
+748 parts of main-paper Table 1
+CADBench (3,000 each), V = 100
+Tool families
+V = 20
+V = 100
+V = 20
+V = 100
+No limit
+DeepCAD
+Fusion 360
+Face extrusions (X)
+865
+890
+315
+323
+326
+2,850
+1,219
++ revolves (R)
+1,247
+1,273
+375
+388
+393
+2,890
+1,711
++ holes (H)
+1,260
+1,288
+379
+394
+399
+2,914
+1,731
++ defeaturing, hole finishing
+1,346
+1,393
+348
+363
+388
+2,910
+1,789
++ XD bodies; F, C, S finishing
+1,382
+1,431
+365
+400
+424
+2,924
+1,896
+Table 21. Tool families added one at a time. All runs use Boolean search from the B-rep without the policy. Entries report the number
+of volume-exact programs found within V kernel evaluations, using the accounting of Table 6; “No limit” counts volume-exact programs
+found within the same wall limit with no cap on V . Each row adds its tool families to those above it. Face extrusions and revolves are the
+tool families from prior work [55, 57, 58]; the rows below add the families introduced in this work. The last row adds extrusions of the
+defeatured body (XD) and fillet, chamfer, and shell finishing (F, C, S); this gives the full Boolean search. The CADBench columns report
+the DeepCAD and Fusion 360 splits from the STEP files.
+Probe bits
+Kernel
+States scored per second, median
+≈990,000
+12.4
+Boolean search, 200 test designs, same wall limits
+Volume-exact, V = 20
+120
+46
+Volume-exact, V = 100
+128
+71
+Volume-exact, no limit on V
+135
+105
+Seconds per design, mean / median
+127 / 4.6 336 / 147
+Table 22. Probe screening against kernel scoring. Top: can-
+didate states scored per second on 50 training-side Gallery parts,
+either with probe bits or by building the state in the kernel and
+computing its volume IoU with the target. Bottom: Boolean search
+on 200 test designs (100 from the 1,725 Gallery designs and 100
+from the 748 parts in main-paper Table 1). Both methods use the
+same tools, beam width (512), depth, stages, wall limits, and ac-
+counting; only candidate-state scoring differs. Every state built in
+the kernel is a kernel evaluation and counts toward V . We did not
+try a narrower kernel beam.
+the input, neither in the 1,552 on the Gallery nor in the 393
+on the 748 parts. Fillets appear in 0.6% and 6.6% of them,
+and chamfers in 1.8% and 1.0% (Table 15).
+Under the same wall limits, scoring candidate states on
+probe points instead of building them in the kernel raises
+recovery on 200 test designs from 105 to 135 volume-exact
+programs without a limit on V , and from 71 to 128 at V =
+100 (Table 22). The probe beam evaluates about 105 times
+more states per second; on most designs, the kernel-scored
+beam finishes only its first one or two levels before hitting
+the wall limit.
+C. CADBench
+Protocol.
+We use the four splits of 3,000 designs in CAD-
+Bench [11] (DeepCAD, Fusion 360, ABC Extrude, and
+ABC All-Ops), each divided into three face-count tiers. The
+published methods take meshes as input. Our B-rep row
+takes the reference STEP file, so it measures program re-
+covery given a known boundary and answers a different
+question. To score our exported solids, we tessellate them
+and run CADBench’s scorer, which reports tier medians of
+aligned volume IoU and surface IoU (SIoU) with failures
+scored as zero.
+We compute volume-exact counts using
+our kernel IoU at 10−5 under the shared budget V = 100.
+Table 23 extends Table 3 of the main paper by adding the
+DeepCAD and Fusion 360 splits, SIoU, Chamfer distance,
+and the valid-solid rate. On ABC Extrude and ABC All-
+Ops, the selected mesh solids are mostly section stacks
+with many faces, so their IoU reflects recoverable geometry
+rather than compact programs. Table 3 of the main paper
+reports the returned programs on a 348-design sample.
+CADFit cells.
+The published rows in Table 3 of the main
+paper and in Table 23 come from CADBench v2.
+Ver-
+sion 2 lists identical medium and high cells for CADFit on
+both ABC splits (.835/.835 and .789/.789). Its first version
+reports .982/.896/.876 (ABC Extrude) and .950/.859/.832
+(ABC All-Ops), so the low cells differ as well (.973 and
+.934 in version 2). Our mesh rows exceed both versions of
+its table.
+Training-data overlap.
+Many CADBench ABC designs
+share an ABC identifier with our training data. Almost all
+of this overlap comes from a surface dataset used only by
+networks not included in any row of Table 1 in the main pa-
+per. We check overlap by ABC identifier, so near-duplicate
+shapes under other identifiers are not detected. The comple-
+tion network’s training parts include 83 ABC Extrude and
+126 ABC All-Ops designs, with two hard designs in each
+split. We train the policy only on Zero-to-CAD targets. The
+B-rep search uses no surface model. Excluding every over-
+lapping design leaves 1,153 ABC Extrude designs for the
+mesh route, with tier medians of .996/.979/.988 (Table 23).
+These remaining designs are larger, with a median STEP
+file size of 1.1 versus .77 MB on the hard tier.
+On 474
+23
+
+
+Row
+DeepCAD
+Fusion 360
+ABC Extrude
+ABC All-Ops
+Mesh input, published [11]: median aligned IoU
+CADFit [40]¶
+.986/.966/.919
+.983/.955/.868
+.973/.835/.835
+.934/.789/.789
+CADEvolve [13]
+.970/.924/.824
+.917/.827/.605
+.928/.548/.621
+.855/.541/.480
+CAD-Recode [48]
+.963/.908/.804
+.917/.816/.546
+.917/.424/.540
+.837/.485/.415
+cadrille [28]
+.961/.904/.808
+.911/.813/.584
+.911/.485/.554
+.840/.514/.430
+Mesh input, ours: selected solid
+Median aligned IoU
+–
+–
+.996/.983/.988
+.993/.972/.964
+SIoU
+–
+–
+.865/.901/.879
+.826/.859/.813
+VSR
+–
+–
+.993/.992/.990
+1.000/.999/.996
+IoU, training overlap excluded
+–
+–
+.996/.979/.988
+.993/.969/.961
+STEP input, ours: returned program
+Median aligned IoU
+1.000/1.000/1.000
+.999/.998/.989
+1.000/1.000/.999
+.997/.970/.876
+SIoU
+.845/.862/.820
+.881/.877/.817
+.867/.905/.831
+.819/.779/.628
+CD
+.026/.025/.027
+.024/.025/.027
+.025/.023/.025
+.027/.029/.033
+VSR
+.998/1.000/.999
+.954/.995/.984
+.999/.998/.852
+.997/.984/.829
+Volume-exact programs (of 3,000)
+2,930
+1,968
+2,499
+1,391
+Table 23. CADBench, all four splits. Cells list low/medium/high face-count tiers, with 1,000 designs per tier. IoU and SIoU are
+CADBench’s aligned volume IoU and surface IoU, given as tier medians with failures scored as zero. CD is the median Chamfer distance
+over valid outputs, and VSR is the valid-solid rate. Our selected-solid rows cover all 3,000 designs in each ABC split. We did not run our
+mesh route on the CADBench DeepCAD and Fusion 360 splits; Table 24 gives results on the full DeepCAD and Fusion 360 test meshes
+instead. The overlap-excluded mesh row uses 1,153 ABC Extrude designs and 474 of the first 1,000 ABC All-Ops designs. ¶CADBench
+v2 reports identical medium- and high-tier values for CADFit on both ABC splits; its first version gives .982/.896/.876 on ABC Extrude
+and .950/.859/.832 on ABC All-Ops.
+of the first 1,000 ABC All-Ops designs, the medians are
+.993/.969/.961. The first mesh row in Table 3 of the main
+paper (.996/.983/.988 and .993/.972/.964) includes the over-
+lapping designs.
+D. Meshes and points
+Standard test meshes.
+Across all 8,046 DeepCAD and
+1,725 Fusion 360 test meshes, the Full pool reaches mean
+IND .995 and .992, while the Restricted pool reaches .958
+and .917 (Table 24). Both pools return finite IoU on 8,010
+DeepCAD parts (36 references are non-manifold) and 1,722
+Fusion 360 parts. Both have a median output face count of
+8 on DeepCAD and 10 on Fusion 360. Mean face counts
+for the Full and Restricted pools are 14.1 and 21.5 on Deep-
+CAD, and 33.2 and 44.4 on Fusion 360. If we score every
+output with an out-of-range overlap flag as zero, the Full
+and Restricted pools reach .995 and .958 on DeepCAD, and
+.988 and .913 on Fusion 360. The mesh and point routes use
+no Fusion 360 training data. Of these 1,725 test files, 938
+come from designs that have other bodies in the drawing
+network’s training data, though no file is shared; Table 24
+reports the remaining 787 separately.
+Sparse and dense points.
+With 256 unoriented points,
+41% of faces receive no sample and only 14% of parts have
+every face observed on training-side data, so a method must
+infer the geometry rather than recover it. In this setting,
+the Full pool reaches .785 and .733 on 500 DeepCAD and
+Fusion 360 designs each, the Carrier route rarely yields a
+valid solid, and point-native code predictors score higher
+(Table 24). On the 748 ABC parts, programs from search
+alone reach .091 IND from 256 points. Adding the section-
+stack fallback raises this to .556, below cadrille-RL (.641;
+Table 25). Dense input of 8,192 oriented points produces
+the main paper’s points row: .609 IND on the 748 parts,
+with 260 programs reproducing their reconstructed solid ex-
+actly († in main-paper Table 1). In the 500-design runs,
+thirteen 8,192-point parts hit the candidate stage’s memory
+limit and two DeepCAD references are not manifold; all
+count as zero.
+Points route on the 748 parts.
+On the 748 parts, our point
+route trails cadrille-RL in mean IND, .609 against .641,
+with failures scored as zero. Our route returns no valid out-
+put on 155 parts, compared with 59 for cadrille-RL. Over
+parts with a valid output, mean IND is .768 for our route
+and .696 for cadrille-RL. When our route returns a program,
+it stays closer to the reference: IND reaches .95 on a .250
+share of the parts against .134, and OSC is .320 against .208.
+From 256 points, our route reaches .556 against .641 (Ta-
+ble 25). The point route uses no network trained on pairs of
+point clouds and CAD programs.
+24
+
+
+Clean mesh
+n Restricted
+Full Stack picks
+DeepCAD
+8,046
+.958 .995
+3,830
+Fusion 360
+1,725
+.917 .992
+1,252
+design-disjoint
+787
+.906 .988
+546
+256 unoriented points
+n Restricted
+Full
+Carrier
+DeepCAD
+500
+.776 .785
+.030
+Fusion 360
+500
+.704 .733
+.023
+design-disjoint
+216
+.690 .721
+.011
+8,192 oriented points
+n Restricted
+Full
+Carrier
+DeepCAD
+500
+.735 .723
+.496
+Fusion 360
+500
+.681 .696
+.507
+Published, own protocol [24]
+CADENA-RL, mesh
+.961 / .941
+CADFit [40], mesh
+.914 / .882
+CAD-Recode [48], 256 pts
+.914 / .872
+Table 24. Solids from the standard DeepCAD and Fusion 360
+test inputs. Entries report mean IND, with failures scored as zero.
+Both pools select by fit to the input mesh, which is a tessellation of
+the reference on clean meshes. The Restricted pool excludes sec-
+tion stacks and patch candidates, and stack picks count the section
+stacks selected in the Full pool. Point rows use 500 designs per
+test set: 256 points are meshed with an alpha shape, and 8,192 ori-
+ented points with Poisson reconstruction. The Carrier route rarely
+produces a valid solid from 256 points because many faces re-
+ceive no samples. Published numbers (DeepCAD / Fusion 360)
+are not directly comparable; they report mean IoU in a fixed nor-
+malized frame over valid predictions only (CAD-Recode has 7.9%
+and 13.6% invalid outputs).
+Points to program, IND
+748
+400
+348
+CAD-Recode v1.5, 256 pts .482 .458 .509
+cadrille-RL, 256 pts
+.641 .589 .701
+Ours, 256 pts, search only
+.091 .093 .088
+Ours, 256 pts, + fallback
+.556 .504 .615
+Ours, 8,192 oriented pts
+.609
+–
+–
+Table 25. Programs from points on the 748 single-solid ABC
+parts. Columns cover all parts, the 400 single-solid files from
+the 533-file ABC-EVAL set, and the 348 CADBench parts, with
+failures scored as zero. The 256-point rows follow the protocol
+of the point baselines. CAD-Recode and cadrille decode greedily,
+producing one program per part. Adding the section-stack fall-
+back raises IND by .465 over search alone, mainly on parts where
+search returns no program. The 8,192-point row comes from the
+main paper; 260 of its programs reproduce the reconstructed solid
+exactly. –: not split by set.
+Mesh programs.
+The mesh route considers two candidate
+programs: the program that B-rep search finds on the se-
+lected solid, and a section-stack program. The section-stack
+candidate is either the selected stack’s own construction or,
+when the Full pool picks a learned solid, the construction of
+the best-fitting stack candidate. We replay each candidate
+and measure its fit as the mean of the normalized and fixed-
+frame IoU between the replayed solid and the input mesh
+alone. Among candidates whose fit falls within 0.001 of the
+best score, the route picks the shortest program, counting
+search actions or the extrusions, revolves, and boxes of a
+stack. Ties go to the search program. We set this tolerance
+on 160 training-validation parts. On the 748 parts, the route
+returns a section-stack program for 337 parts, a search pro-
+gram for 360, and no program for 51. Search programs
+have a median of 1 action and 34 output faces, whereas
+section-stack programs have a median of 10 features and
+224 faces (Table 39). Adding the fallback raises IND from
+.648 to .864, mainly on parts where search returns no pro-
+gram, while volume-exact programs rise only from 99 to
+102. On parts where the route returns a search program,
+mean IND is .968, OSC is .932, and 67% of 353 eligible
+outputs pass the boundary check. Returned section stacks
+reach .884 IND and .701 OSC, with 11% of 325 eligible
+outputs passing. Of the 697 returned programs, 539 replay
+the route’s own reconstructed solid exactly (the † count in
+main-paper Table 1), and 102 are volume-exact against the
+reference. We replay each section-stack program with stock
+CadQuery in an isolated process and check it against the
+route’s solid.
+Section-stack parameters.
+We center the input mesh on
+its bounding box and express all lengths in units of the
+largest bounding-box side. A stack slices the mesh at its cap
+levels (the heights of faces perpendicular to the stacking di-
+rection, grouped within 2 · 10−4) and extrudes each slab
+from its mid-height section. While the largest estimated
+slab error exceeds 4 · 10−4 of the mesh volume, we split
+that slab in two, up to 10 slabs. Each section profile is writ-
+ten as a circle, as lines and circular arcs, or as a polygon.
+We fit arcs after dropping collinear vertices, using a radial
+tolerance of 2 · 10−6. Otherwise, we simplify the polygon
+with Clipper at tolerance 4·10−4, raising the tolerance until
+at most 240 vertices remain.
+Always returning the section-stack program when one
+exists gives .857 IND on the 748 parts, against .864 when
+a search program can win (Table 26). Its boundary scores
+are also close: OSC is .781 against .793 and FeatR95 .719
+against .731, and 278 outputs pass the boundary check
+against 274.
+Search programs are shorter:
+a returned
+search program has a median of 1 action and 34 output
+faces, against 10 features and 224 faces for a section stack
+(Table 39). Re-selecting the same candidates with toler-
+ances from 0 to 0.05 keeps IND between .8636 and .8641.
+This tolerance mainly shifts the mix of returned programs:
+search programs rise from 276 at 0 to 376 at 0.05, section
+stacks drop from 421 to 321, and mean program length falls
+from 14.19 to 13.10 features.
+25
+
+
+Selection setting
+IND ≥.95 Stacks Search Features
+Main paper: tolerance 0.001
+.8641
+.8142
+337
+360
+13.45
+Tolerance 0
+.8641
+.8142
+421
+276
+14.19
+Tolerance 0.01
+.8641
+.8142
+332
+365
+13.38
+Tolerance 0.05
+.8636
+.8115
+321
+376
+13.10
+Always the section-stack program .8572
+.8061
+683
+0
+14.55
+Length by output faces
+.8641
+.8142
+331
+366
+13.62
+Table 26. Sensitivity of mesh program selection on the 748 parts
+of main-paper Table 1. Fit is the mean of the normalized and fixed-
+frame IoU between the replayed solid and the input mesh. Among
+candidates whose fit is within the tolerance of the best, the main
+paper selects the one with fewer features: search actions, or the
+extrusions, revolves, and boxes of a section stack. Ties go to the
+search program. The tolerance rows repeat selection over the same
+candidates. Always the section-stack program returns the section-
+stack program whenever one exists. Length by output faces fol-
+lows the main rule but measures length by the face count of each
+candidate’s solid. IND is the mean with failures scored zero, and
+≥.95 is the share of the 748 parts with IND at least .95. Stacks
+and Search count the parts that return a section-stack or search
+program, and Features is the mean feature count of the returned
+programs.
+Surface fitting and cell assembly.
+We measure lengths
+in units of the longest side of the input bounding box. We
+sample points with normals from the mesh and fit analytic
+surfaces (planes, cylinders, spheres, cones, and tori) with
+sequential RANSAC, using an inlier distance of .003, nor-
+mal agreement | cos | > .95, and at least 25 points per con-
+nected segment. A curved surface replaces the best plane
+only when it has more than 1.02 times as many inliers, and
+cones, spheres, and tori require at least 50 inliers. Each
+accepted surface is refitted by least squares. Fitting stops
+after 10 iterations without a new surface, 400 iterations, or
+150 surfaces. Each fitted or predicted surface becomes a
+carrier: planes form squares with side length 3.2 times the
+bounding-box diagonal, cylinders and cones are cut along
+their axis to their inliers plus .08 of the diagonal at each
+end, and spheres and tori are kept whole. Carriers are there-
+fore not trimmed to face boundaries. We merge coincident
+planes and cylinders and keep the 48 carriers with the most
+inliers. We enlarge the bounding box by .03 of the diag-
+onal on each side and split it with the carriers using Open
+CASCADE’s splitter. When splitting fails, we add carriers
+one at a time and skip any carrier that causes a failure. On
+the ABC-EVAL meshes, the fitted carriers alone produce a
+median of 15 carriers and 138 cells, with 20 inside (90th
+percentiles: 29, 715, and 170). A face between two cells is
+supported when at least two inlier points from its carrier lie
+on it. Its vote is the count of those points whose normals
+agree with its outward normal from one cell minus those
+that disagree. A min-cut then labels the cells. A supported
+face with vote v ties the cell on its material side to the inside
+terminal and the other cell to the outside terminal, each with
+capacity |v|. Cutting an unsupported face costs λ times its
+area, where λ is half the point density on supported faces.
+Cells touching the enlarged box are tied to the outside. We
+then fuse the inside cells and merge faces on the same sur-
+face.
+Patch candidates.
+We build a patch candidate greedily
+from a candidate solid. In each round, we take the con-
+nected pieces of the input minus the candidate (to add) and
+of the candidate minus the input (to cut), and rank them by
+volume. For the largest pieces, we slice each at .5, .2, and
+.8 of its depth along each axis and extrude the section as a
+prism. We keep the prism that most improves the fit (the
+mean of the normalized and fixed-frame IoU with the input
+mesh) if it gains at least .002. We stop after eight prisms or
+once the fit reaches .9985.
+Point network.
+The point network has 11,741,911 pa-
+rameters and takes a cloud of points with normals as in-
+put. Its encoder picks 384 patch centers by farthest point
+sampling and groups the 32 nearest points around each cen-
+ter. A two-stage mini-PointNet embeds each group from
+point positions relative to the center and normals, then adds
+a positional embedding of the center. A six-layer pre-norm
+transformer encoder (width 256, eight heads) mixes the 384
+patch tokens. To form per-point features, the network in-
+terpolates the three nearest tokens by inverse distance and
+adds a pointwise embedding of position and normal. A six-
+layer transformer decoder turns 96 learned slot queries into
+surface hypotheses, making predictions after every layer.
+Each slot predicts an existence logit, one of six types (plane,
+cylinder, cone, sphere, torus, or other), eight parameters
+and their log-variances, a mask embedding whose dot prod-
+uct with the per-point features scores point membership,
+and an embedding whose pairwise products predict sur-
+face adjacency. During training, the Hungarian algorithm
+matches slots to true surfaces using a cost over type proba-
+bility, mask cross-entropy, mask Dice, and parameter error
+(weights 2, 5, 2, 2). Applied at every decoder layer, the
+loss sums existence cross-entropy (weight 1, absent slots
+down-weighted to 0.2), type cross-entropy (1), mask cross-
+entropy (5), mask Dice (2), a smooth-ℓ1 parameter loss (5),
+a Gaussian likelihood for the log-variances (0.2), and adja-
+cency cross-entropy (0.5). The training store holds 134,510
+Zero-to-CAD parts with 10,000 labeled surface points each,
+and contains no ABC part. We sample 4,096 points per part
+at each step; surfaces with at least eight points become tar-
+gets, up to the 96 largest. We train for 95,000 steps with
+batch 32 and AdamW (learning rate 2 · 10−4, weight decay
+.05, 1,000 warm-up steps, cosine decay to 5%). Training
+takes 5.7 GPU-hours, and we keep the checkpoint with the
+highest surface recall on 1,286 training-validation parts set
+26
+
+
+aside during training.
+Completion
+network.
+The
+completion
+network
+has
+11,829,338 parameters. It extends the point network with
+three extra inputs, each scaled by a learned gate initialized
+to zero so the model starts as an exact copy of the point net-
+work. Eight per-point field features (whether a fitted surface
+explains the point, the distance to it, and that surface’s type)
+enter both the patch encoder and the pointwise embedding.
+A small MLP maps each fitted surface’s type and eight pa-
+rameters to a token appended to the decoder memory, letting
+the model predict missing surfaces relative to known ones.
+Only surfaces missing from the field serve as targets; points
+on known surfaces act as negatives for every slot. Train-
+ing uses 208,835 Zero-to-CAD and 29,954 ABC training
+parts, with no ABC-EVAL part included. We simulate par-
+tial fields for each sample: half follow the measured reten-
+tion of the analytic fit by surface type and size, 20% use a
+uniform keep rate, 25% keep the largest surfaces first, and
+5% start from an empty field. We also jitter known param-
+eters and rotate half the samples arbitrarily. At inference,
+the analytic fit stays whole. Slots claim only unexplained
+points, and we refit each proposal by least squares with
+support down to eight points for planes and 16 for curved
+surfaces. Before building the cells, we drop any proposal
+whose residual exceeds twice the fit tolerance.
+Candidate-stage face policy.
+In their candidate stage, the
+mesh and point routes use a second face policy with 2.75M
+parameters. It is a 4-layer typed graph transformer (width
+192, 6 heads) operating over the face graphs of the target
+and the current solid. Like the B-rep policy, it predicts an
+action family with target-entity arguments and never out-
+puts numbers. We train it only on Zero-to-CAD targets by
+imitation followed by rejection-sampling fine-tuning with a
+KL anchor (β = .02). It guides a best-first search (bud-
+get 100) on the selected surface reconstruction, and the re-
+sulting program enters candidate selection. The B-rep and
+drawing rows do not use this policy.
+ABC-EVAL mesh variants.
+Table 27 breaks down the
+ABC-EVAL mesh evaluation by complexity tier. Guarded
+face merging fuses the carrier cells and merges adjacent
+faces and edges on the same surface or curve. It keeps a
+merge only if it opens no shell, creates no edge shared by
+more than two faces, and still yields a solid; this raises IND
+from .582 to .635. Programs found on the Full pool’s solids
+reproduce those solids exactly on 211 parts, but are volume-
+exact against the reference on only 61, because input-fit se-
+lection returns stacks that approximate curved faces.
+Selectors.
+On the 533 ABC-EVAL files, the priority se-
+lector scores .7286 IND, a selector with structural ve-
+toes and input IoU scores .8136, a vetoes-only selector
+scores .7974, a selector with a surface F-score term scores
+.7984, and the Full pool reaches .8336.
+On a 400-part
+training-validation set, the priority selector, input-IoU se-
+lector, vetoes-only selector, and Full pool score .9248,
+.9623, .9495, and .9707.
+Damaged meshes.
+On 200 paired training-validation
+parts, clean-input mean IND is .963 for the Full pool,
+.912 for the priority selector, and .846 for the Carrier
+route.
+When the mesh has holes, these means drop to
+.867, .895, and .838; under 0.5% vertex jitter, they fall
+to .711, .640, and .321. Holes reduce Full-pool IND by
+.096 ([−.124, −.069]) and priority-selector IND by .017
+([−.039, +.005]). We ran no baseline on these 200 parts;
+the next paragraph compares baselines under the same jit-
+ter.
+Sensitivity to mesh noise.
+Our mesh route is built for
+clean geometry. In Table 28, we apply the same 0.5% ver-
+tex jitter to 100 parts from main-paper Table 1 (50 ABC-
+EVAL files and 50 CADBench parts) where every method
+returns a scorable output on the clean input. Our route suf-
+fers the largest drop: mean IND falls from .954 to .537
+(−.4162 [−.4773, −.3549], paired bootstrap 95% interval),
+and the share of parts with IND of at least .95 falls from .90
+to 0. By comparison, cadrille-RL drops from .783 to .667
+(−.1164 [−.1415, −.0915]), CADENA drops from .861 to
+.667 (−.1939 [−.2438, −.1469]), and CAD-Recode v1.5
+drops from .749 to .405 (−.3448 [−.4073, −.2850]). Under
+jitter, CAD-Recode fails on 25 parts and CADENA fails
+on 6, while cadrille-RL and our route fail on none. Our
+route drops from .914 to .540 on the ABC-EVAL files and
+from .993 to .535 on the CADBench parts. Search alone
+falls from .775 to .138 and returns no program on 60 of
+the 100 parts, leaving the section-stack fallback to hold the
+route at .537. On training-side parts, jitter breaks the re-
+constructed solid into many faces (a median of 38 faces on
+clean meshes versus 936 on jittered ones), and search rarely
+succeeds on solids with more than 500 faces. Two changes
+help slightly. A larger search budget (V = 400, wall limits
+doubled) raises mean IND to .545 (+.008 [+.000, +.019]),
+and a noise-aware section tolerance raises it to .556 (+.018
+[+.003, +.036]). This tolerance simplifies each section pro-
+file in proportion to a noise level estimated from the input
+mesh; it turns off on meshes judged noise-free, so clean
+results stay unchanged. With each change, search alone
+reaches .176 and .186, respectively, and returns no pro-
+gram on 52 and 49 parts. Even then, our route stays below
+cadrille-RL and CADENA under jitter. Because the clean
+scores come from the stored runs of main-paper Table 1,
+each drop also includes run-to-run variation. Because these
+100 parts exclude clean failures, every clean mean exceeds
+27
+
+
+Face-count tier, mean IND
+Method
+Input
+1–15
+16–40
+41–100
+> 100
+Mean IND
+Scored
+# ≥.95
+# ≥.999
+Input mesh returned (reference)
+mesh
+–
+–
+–
+–
+.856
+–
+456
+–
+CAD-Recode v1.5 [48]
+points
+.626
+.500
+.423
+.356
+.478
+375
+67
+3
+cadrille-RL [28]
+points
+.706
+.628
+.572
+.468
+.595
+453
+76
+1
+CADENA [24]
+mesh
+.768
+.695
+.629
+.502
+.649
+430
+186
+4
+Carrier route, no completion, no merging
+mesh
+.741
+.627
+.520
+.404
+.575
+378
+226
+–
+Carrier route, no merging
+mesh
+.755
+.649
+.512
+.402
+.582
+374
+236
+72
+Carrier route
+mesh
+.765
+.689
+.600
+.482
+.635
+411
+249
+–
+Priority selector
+mesh
+.816
+.747
+.709
+.640
+.729
+456
+294
+–
+Restricted pool
+mesh
+–
+–
+–
+–
+.693
+–
+209
+–
+Section stacks only
+mesh
+–
+–
+–
+–
+.781
+–
+373
+–
+Full pool
+mesh
+.872
+.859
+.839
+.764
+.834
+456
+404
+188
+Table 27. Mesh variants by whole-file complexity on ABC-EVAL (533 files, first STEP root). The four face-count tiers contain 137,
+134, 129, and 133 files. Missing or unscorable outputs are scored as zero. CAD-Recode and cadrille use 256 samples per mesh with greedy
+decoding. Our rows return solids from earlier checkpoints of the mesh route. “No merging” omits guarded face merging; “no completion”
+omits the completion network and uses a retrained point network instead. The priority selector takes the first usable candidate, starting
+with the Carrier route. The Full pool selects by fit to the input mesh, which provides the reference geometry. Dashes indicate values not
+reported.
+Mean IND
+IND ≥.95
+Method
+Clean Jittered Clean Jittered
+CAD-Recode v1.5 (points)
+.749
+.405
+.21
+.02
+cadrille-RL (points)
+.783
+.667
+.25
+.01
+CADENA (mesh)
+.861
+.667
+.48
+.08
+Abra-CAD (mesh)
+.954
+.537
+.90
+0
+Abra-CAD, search only
+.775
+.138
+.71
+0
+Abra-CAD (mesh), two changes
+Larger search budget
+–
+.545
+–
+0
+Noise-aware tolerance
+–
+.556
+–
+.01
+Table 28.
+Robustness to 0.5% vertex jitter on 100 parts of
+main-paper Table 1 (50 ABC-EVAL files, 50 CADBench parts) on
+which every method returns a scorable output from the clean in-
+put. Every vertex of the input mesh moves by Gaussian noise with
+σ equal to 0.5% of the bounding-box diagonal; the point methods
+receive 256 points sampled from the jittered mesh. Outputs are
+scored against the clean mesh; failures score zero. Clean values
+are the stored runs of main-paper Table 1 on these parts. Search
+only: the search program without the section-stack fallback; its
+clean value comes from the search-only row of main-paper Ta-
+ble 1. Bottom block: our route under jitter with a larger search
+budget (V = 400, wall limits doubled) or with a noise-aware sec-
+tion tolerance. –: not measured.
+its main-paper Table 1 value. CADBench’s own noisy-mesh
+track is milder than this jitter. Following its published proto-
+col with its released generator (isotropic remeshing, Gaus-
+sian vertex noise with σ = 0.005 in the [−1, 1]3 frame, then
+one Laplacian smoothing step), we perturb 96 CADBench
+parts, 16 per split and tier. Our route reaches a mean CAD-
+Bench IoU of .806 and a median of .923, against a mean of
+.944 on the clean meshes of the same parts, and its mean
+IND is .764. Search alone returns a program on only 19
+of the 96 parts. On its full noisy track, CADBench reports
+IoU drops of .051 for CADFit, .108 for cadrille, .162 for
+CAD-Recode and .577 for CADEvolve; our drop in mean
+IoU, .138, is measured on a different and smaller sample,
+so this comparison is only indicative. At the generator’s de-
+fault setting (σ = 0.001, no smoothing), the route reaches a
+mean of .819 and a median of .937.
+Oriented points.
+On 33 training-validation parts, the Full
+pool scores .974 on clean meshes and .832 on Poisson
+meshes built from 8,192 oriented samples; the Carrier route
+scores .834 on meshes and .835 directly on the same points,
+and the priority selector scores .951. The number of parts
+where the Full pool reaches IND ≥.99 drops from 28 to 1
+of 33.
+Stage timing.
+On 477 ABC-EVAL meshes, the Full
+pool’s candidate stage takes a median of 153.9 worker-
+seconds per part (mean 277.6, 90th percentile 718.4). The
+Carrier route takes 58.2 s without completion and 102.5 s
+with it. These times exclude upstream preprocessing and
+export; policy search and pool selection have wall limits of
+600 and 1,500 s.
+E. Drawings
+Pipeline.
+Each input is a raster sheet containing front, top,
+and right views. A classical vectorizer reads printed dimen-
+sions, scale, and extents; when it fails (all 100 manually
+dimensioned sheets), we build a frame from the views. We
+28
+
+
+DeepCAD Fusion 360 Manual
+Ortho2CAD SFT (8B) [21]
+.792
+.370
+.193
+Ortho2CAD RL (8B) [21]
+.776
+.560
+.300
+GPT 5.5 ITS [21]
+.846
+.817
+.750
+Ours: program
+Carve program (not learned)
+.885
+.823
+.506
++ learned correction
+.893
+.831
+.506
+Table 29. Reconstruction from orthographic drawings on the
+Ortho2CAD test sets (100 drawings each). Entries report mean
+IoU after CAD-Coder normalization and alignment [10], with fail-
+ures scored as zero, as published by Ortho2CAD. Manual refers
+to manually dimensioned sheets. GPT 5.5 ITS is GPT 5.5 with
+Ortho2CAD’s inference-time scaling [21]. Because the published
+values [21] do not include per-part scores, differences are not
+tested. Every test program replays to its scored solid. The cor-
+rection is not applied to manual sheets.
+trace outlines from the raster using flood fill, contour extrac-
+tion, and polygon simplification, with optional symmetry
+and axis snapping. The carve intersects a box from the ex-
+tents with each view’s outline prism (or a revolved base).
+Each cut candidate is a face of one view’s line arrange-
+ment over a depth interval whose ends come from axis-
+aligned lines in the other two views or from the material
+extreme. Greedy best-first search keeps a cut when the re-
+rendered visible and hidden lines agree better with the sheet.
+Next, the 1.67M-parameter correction network predicts oc-
+cupancy on a 963 grid. Each region where it disagrees with
+the carve (regions thicker than one voxel with at least 27
+voxels, at most 24 per part) turns into axis-aligned boxes
+written as one fuse or cut. If the total change is below 5%
+of the volume, we keep the carve unchanged. The correc-
+tion network has 1,669,002 parameters and learns a residual
+on top of the carve. A 2D U-Net shared across the three
+views (four levels, widths 16 to 128) takes 15 channels per
+view at 96 × 96: visible lines, hidden lines, the silhouette, a
+three-channel view code, two log aspect ratios, two coordi-
+nate channels, and five channels comparing the sheet with
+the re-rendered lines of the carve. Its features are averaged
+over each closed region in the view and back-projected into
+the 963 grid along with the visual hull and the carve. A 3D
+U-Net (four levels, widths 16 to 96) averages features over
+the cells formed by those back-projected regions and adds
+a zero-initialized residual to the carve’s occupancy logit,
+so training starts from the carve itself. The loss is voxel
+cross-entropy, given three times the weight near the true sur-
+face, plus a soft IoU term. We train for 209,500 steps with
+batch size 3 and AdamW (learning rate 5 · 10−4, weight
+decay 10−4, one-cycle schedule), taking about 8.8 GPU-
+hours. We keep the checkpoint with the best validation IoU
+on training-side parts. The 139,618 training sheets come
+from 124,792 Zero-to-CAD parts and the training splits of
+DeepCAD (8,727) and Fusion 360 (6,099), drawn in Or-
+tho2CAD’s sheet convention. Dropped line pixels, missing
+chunks, and speckle imitate imperfect line images, and in
+10% of samples the visual hull replaces the carve as input.
+Two of the 348 CADBench parts share an ABC identifier
+with these DeepCAD training parts.
+Results.
+On the Ortho2CAD test sets (Table 29), the carve
+program without learned parameters outperforms both 8B
+Ortho2CAD models. With the learned correction, it scores
+.893 on DeepCAD and .831 on Fusion 360, ahead of
+GPT 5.5 ITS, Ortho2CAD’s inference-time scaling [21]
+(.846 and .817). On manually dimensioned sheets, however,
+it trails at .506 versus .750. Every program is a stand-alone
+CadQuery script that replays to its scored solid in a sepa-
+rate process, with a symmetric-difference volume of at most
+10−5 of the volume (100 of 100 in every set and configura-
+tion). Of the 300 programs, 48 reach IoU .999. No part
+in the three Ortho2CAD test sets shares a file identifier with
+our training data, and no Fusion 360 test part shares a design
+with it. We do not use Ortho2CAD’s Zero-to-CAD test set
+because it overlaps our Zero-to-CAD test split. In the main
+paper’s 748-part comparison, the two routes take different
+sheets. Ortho2CAD receives sheets from its own released
+generator, checked for parity against its published test im-
+ages; these sheets print the bounding-box dimensions. Our
+route receives our own three-view sheets in the same lay-
+out, drawn from the reference STEP with hidden lines and
+no dimension text, so it builds its frame from the views. On
+ABC-EVAL, our route produces a program for 487 of 490
+parts with a drawing record.
+Ortho2CAD’s sheets on the 748 parts.
+In Table 30, we
+evaluate our route on sheets from Ortho2CAD’s own gener-
+ator so that both methods see the same input. Our route
+scores a mean IND of .725 versus .334 for Ortho2CAD
+RL. The paired difference is +.3905 [+.3710, +.4102]
+(95% paired bootstrap interval, 10,000 resamples), with
+our route scoring higher on 670 parts, lower on 33, and
+tying on 45.
+By split, the difference is +.3842 on the
+400 ABC-EVAL files and +.3978 on the 348 CADBench
+parts. Compared with our own sheets, mean IND drops
+by .019 (−.0188 [−.0300, −.0078]): by .008 on the ABC-
+EVAL files ([−.022, +.006]) and by .031 on the CADBench
+parts ([−.049, −.014]). Ortho2CAD’s generator produces
+no sheet for 30 parts, 27 of which have no face in the first
+STEP root. Without the learned correction, the carve pro-
+gram scores .662 IND on Ortho2CAD’s sheets.
+Learned correction on the 748 parts.
+On the 748 parts
+of main-paper Table 1, adding the 1.67M-parameter correc-
+tion network to the carve program raises mean IND from
+.615 to .689 on the 400 ABC-EVAL files and from .748
+29
+
+
+348 CADBench parts
+Method
+Sheets
+IND
+≥.95
+OSC
+FeatR95
+Verified
+Exact
+IoU
+SIoU
+Ortho2CAD RL [21]
+Ortho2CAD’s generator
+.334
+.008
+.069
+.005
+1
+0
+.443
+.323
+Abra-CAD
+ours (main-paper Table 1)
+.744
+.349
+.449
+.132
+0
+0
+.799
+.662
+Abra-CAD
+Ortho2CAD’s generator
+.725
+.341
+.443
+.173
+12
+2
+.768
+.633
+Table 30. Drawing route on the sheets of Ortho2CAD’s own generator for the 748 parts of main-paper Table 1. Ortho2CAD’s released
+generator prints the bounding-box dimensions on its sheets; our own sheets have the same layout, with hidden lines and without dimension
+text. Our route is the carve program with the learned correction, as in main-paper Table 1. Columns, eligibility and scoring as in main-paper
+Table 1; failures score zero. The generator gives no sheet for 30 parts, which score zero for both methods. The first two rows are those of
+main-paper Table 1.
+to .807 on the 348 CADBench parts. The share of parts
+reaching an IND of at least .95 increases from .228 to .292
+on ABC-EVAL and from .385 to .414 on CADBench. By
+contrast, OSC and FeatR95 change very little: OSC moves
+from .441 to .448 and from .446 to .450, while FeatR95
+moves from .126 to .125 and from .142 to .139.
+F. Boundary metrics
+Oriented surface coverage.
+We define a source patch as
+a maximal set of adjacent faces on the same underlying
+surface, merged by Open CASCADE same-domain unifi-
+cation; disconnected faces on one plane remain separate
+patches. We draw about 64 area-uniform samples on each
+patch’s exact surface and test them against the trim. A sam-
+ple counts as covered if the nearest point on an output face
+lies within τDS and the outward normals there differ by
+at most 30◦. Here DS is the source diameter, the largest
+distance between convex-hull vertices of the source tessel-
+lation (median .94 of the bounding-box diagonal). For mesh
+outputs, we filter triangles by the normal cone first. Patch
+coverage is the area-weighted share of covered samples.
+OSC takes the unweighted mean across patches, so a small
+chamfer carries the same weight as a large face, and then av-
+erages across parts. Area recall and precision use the same
+matching. We report τ = 10−3. As sensitivity checks, we
+test 20◦and 45◦cones as well as a thickness-capped toler-
+ance (distance limited to 10% of the local wall thickness or
+gap, with a floor of 10−4DS); the 45◦cone detects miss-
+ing 45◦chamfers less readily. Raising sample counts from
+about 64 per patch and 4,096 per output to 256 and 16,384
+changes every mean by at most .002 across 61 pairs.
+A looser tolerance.
+A tolerance of 10−3DS is strict for
+methods that approximate a surface instead of reproducing
+it. In Table 31, we therefore recompute OSC and FeatR95
+for the rows of Table 1 in the main paper at τ = 10−2.
+Every method improves, most of all those whose outputs
+approximate the surface: our drawing and point routes gain
+.28 and .26, and CADENA, cadrille-RL, CAD-Recode and
+StepCAD gain .17 to .23 (CADENA’s OSC rises from .392
+OSC at τ
+FeatR95
+Input
+Method
+10−3
+10−2
+10−2
+Points
+CAD-Recode v1.5
+.189
+.401
+.202
+cadrille-RL
+.208
+.441
+.224
+Ours, 8,192 oriented pts
+.322
+.582
+.517
+Mesh
+CADENA
+.392
+.612
+.512
+StepCAD
+.213
+.385
+.202
+CADFit
+.445
+.504
+.477
+Ours
+.793
+.832
+.761
+B-rep
+Ours
+.796
+.819
+.829
+Drawings Ortho2CAD RL
+.069
+.169
+.034
+Ours
+.448
+.729
+.515
+Table 31. Surface scores at a looser tolerance on the 748 parts of
+main-paper Table 1, computed from the same stored samples. The
+10−3 column matches main-paper Table 1 to within .001, except
+for the B-rep and point rows, which are scored here on 705 and
+651 parts rather than 712 and 656 (.796 and .322 against .789 and
+.320). FeatR95 here averages over parts with a scored output.
+to .612). For each input, our route has the highest OSC at
+10−2 and the highest FeatR95 over parts with a scored out-
+put; at 10−3, cadrille-RL leads our point route on FeatR95
+in main-paper Table 1 (.064 against .058). On meshes, it
+scores .832 and .761 versus .612 and .512 for CADENA; on
+points, .582 and .517 versus .441 and .224 for cadrille-RL;
+and on drawings, .729 and .515 versus .169 and .034 for
+Ortho2CAD RL. Gains are smallest where outputs mostly
+reproduce the source surfaces: .04 for our mesh route, .02
+for our B-rep route and .06 for CADFit. Aligning the out-
+puts does not close the gap at 10−3. When we align each
+output to its reference with a similarity ICP (scale, rotation
+and translation) before scoring, OSC at 10−3 rises for no
+method and falls by up to .04; keeping the better of the
+aligned and unaligned score for each part raises it by at
+most .025. The estimated misplacement is small: a median
+scale within .002 of 1, a rotation below 0.11◦and a shift
+below .002 of the source diameter, except for Ortho2CAD
+RL (.990, 0.39◦and .013). These figures cover 672 of the
+705 parts of Table 31, those on which every row’s alignment
+30
+
+
+Count
+Definition
+Verified,
+main-paper
+Ta-
+ble 1
+returned output passes the check,
+exact or not
+Boundary-verified
+(Gallery)
+volume-exact on fresh replay and
+passes the check
+Verified100, Table 6
+volume-exact
+and
+passes
+the
+check against the whole file
+Table 32. How each table counts boundary verification (τ =
+10−3, 30◦).
+finished.
+Boundary check.
+An output passes the boundary check if
+every source sample has an output sample within tolerance,
+every output sample has a source sample within tolerance in
+the reverse direction, and, for a B-rep output, it contains at
+least one solid. The check does not require volume exact-
+ness. We exclude sources without a solid for every method
+(48 of the 533 ABC-EVAL files). We take the first STEP
+root as the reference and score multi-solid shapes on the
+union of their boundaries. Table 32 lists how each count
+uses the check.
+Frame and eligible parts.
+OSC, FeatR95, and the bound-
+ary check evaluate each output in the reference’s own STEP
+frame, that of its first root. The scorer does not align or
+rescale outputs. Outputs from CAD-Recode v1.5, cadrille-
+RL, CADENA, StepCAD, CADFit, and our B-rep route al-
+ready lie in that frame; CADFit and StepCAD export their
+solids in it. When a method writes in a different frame, as
+our mesh route and Ortho2CAD do, we map its output into
+the reference frame with a scale and translation before scor-
+ing. Main-paper Table 1 averages OSC and FeatR95 over
+each row’s eligible parts: those where the reference’s first
+root has a solid and scoring for that row did not fail or time
+out. Missing outputs score zero. FeatR95 also requires at
+least one recognized feature on the reference. The caption
+of main-paper Table 1 calls these the parts with a valid ref-
+erence; they also exclude, for each row, parts whose scoring
+failed or timed out.
+FeatR95.
+Quiddity [46] is an open-source feature recog-
+nizer for STEP and B-rep solids distributed as a Python
+package; we run version 0.5.0 unmodified with default op-
+tions. Using geometry alone, it labels features such as holes
+and hole patterns, fillets, blends, chamfers, slots, pockets,
+bosses, steps, and freeform surfaces, and lists the faces that
+support each one. Its recall is incomplete: the project’s is-
+sue tracker reports that 16.8% of labeled feature instances
+on its benchmark receive no face, and on 500 of our sources,
+35.5% of faces belong to no recognized feature. Because its
+Volume
+OSC at τ
+Defect of the output
+IoU 10−4
+10−3
+10−2
+Pocket missing
+.9583
+.815
+.815
+.815
+One of four holes missing
+.9910
+.963
+.963
+.963
+One of 12 notches missing
+.9933
+.940
+.940
+.940
+Shaft groove missing
+.9971
+.667
+.667
+.778
+Four 3 mm fillets missing
+.9987
+.741
+.832
+.943
+5◦wall draft missing
+.8945
+.336
+.359
+.523
+Scaled by 1.01
+.9649
+.003
+.263
+1.000
+Solid block for a thin open box
+.0764
+.545
+.545
+.545
+Table 33. Constructed defects. Volume IoU and OSC of an out-
+put with one known defect against its source, at three tolerances τ
+(fractions of the source diameter). The main paper reports OSC at
+τ = 10−3.
+tolerances are absolute, we run it on a copy of the source
+scaled to diameter 100 and keep the result only if the face
+counts match. Quiddity labels only source faces; it never
+reads the output, and neither OSC nor the boundary check
+uses it. We count identical support face sets once and drop
+supports with a face-index mismatch. A feature is preserved
+when the minimum coverage across its supporting faces is
+at least .95, an operational threshold. FeatR95 is the share of
+preserved features per part, averaged over parts with at least
+one recognized feature; missing outputs score zero. Faces
+with no recognized feature do not enter FeatR95, but OSC
+still covers them.
+Sensitivity to the source representation.
+Re-expressing
+29 sources as NURBS leaves their patch counts unchanged
+and shifts OSC by .0008 on average (at most .008), whereas
+it alters the recognized supports on all 29 sources and shifts
+FeatR95 by .12 on average. OSC is therefore the stable
+boundary metric, while FeatR95 is a descriptive feature-
+level indicator.
+Small features.
+Volume overlap barely reflects small
+boundary losses. Removing a 0.2 mm chamfer keeps vol-
+ume IoU at .99994 while dropping OSC to .704.
+In a
+training-side study, 12 of 254 volume-exact outputs fail the
+boundary check at τ = 10−3, and 16 fail at τ = 10−4.
+Constructed defects.
+We also score 28 constructed
+source-output pairs with known differences.
+A source
+scores 1 against itself, a fine triangle mesh of the same solid
+scores 1, two touching solids score 1 against their fused
+block, and a rigid motion applied to both shapes leaves
+all scores unchanged.
+Splitting source faces into pieces
+changes neither the patch count nor any score. Table 33
+shows outputs with one defect. Because OSC averages over
+patches, a missing feature costs its share of source patches
+regardless of volume: a missing groove keeps volume IoU
+31
+
+
+Mean
+OSC at τ
+Passing
+Route
+IoU 10−4
+10−3
+10−2
+check
+Full pool, mesh
+.970
+.777
+.831
+.859
+181
+CADENA [24], mesh
+.854
+.295
+.510
+.698
+33
+Policy search, B-rep
+.890
+.789
+.794
+.809
+268
+B-rep + mesh, rule selector
+.970
+.833
+.871
+.894
+284
+B-rep + mesh, OSC selector
+.974
+.872
+.902
+.919
+285
+Table 34. Boundary fidelity on 464 training-validation parts.
+OSC at three tolerances τ; the boundary check uses τ = 10−3.
+The rule selector takes the B-rep policy’s solid if it is volume-exact
+and the Full pool’s otherwise; the OSC selector scores both against
+the input B-rep. The policy rows include 26 evaluation errors or
+crashes and 30 time caps.
+Output
+Eligible
+OSC Passing check
+CAD-Recode v1.5 420 →395 .188 →.243
+4 →9
+cadrille-RL
+399 →372 .207 →.260
+3 →6
+Table 35. First-root boundary reference on ABC-EVAL. Com-
+parison of whole-file and first-root scores at τ = 10−3 on the
+same available rows. Eligible counts exclude sources with no us-
+able solids.
+at .9971 but reduces OSC to .667. Missing fillets retain par-
+tial credit that increases with τ. Meshes with noisy or stair-
+case facets fail the normal cone at every τ.
+Mesh and B-rep boundaries.
+Across the 322 parts in Ta-
+ble 34 where both routes reach an IoU of at least .99, the
+B-rep route improves OSC by .0638 [.0473, .0809] over the
+Full pool; area recall increases from .9914 to .9979, and pre-
+cision increases from .9902 to .9979. Across all 464 parts,
+the share of preserved features for the Full pool, B-rep pol-
+icy, and CADENA is .58, .56, and .09 for chamfers; .71,
+.74, and .21 for holes; and .68, .74, and .14 for fillets. Mov-
+ing from τ = 10−4 to 10−2, OSC rises from .777 to .859
+for the Full pool, from .789 to .809 for the B-rep policy,
+and from .295 to .698 for CADENA, which stays lowest at
+every tolerance.
+Boundary reference on ABC-EVAL.
+Scoring against
+the first STEP root rather than the whole file raises OSC
+to .243 for CAD-Recode and .260 for cadrille on the
+available rows (Table 35).
+Across 372 paired first-root
+rows, mean cadrille minus CAD-Recode is .0091 (95% CI
+[−.0055, .0236]).
+G. ABC-EVAL protocol and external baselines
+Test sets, tiers and selection.
+ABC-EVAL contains 533
+ABC files [27] drawn from the ABC parts of MM-CAD [5].
+We ordered candidates by a fixed hash within four tiers
+Method
+n
+Mean IND
+Scored
+CADFit [40]
+148
+.454
+82
+Carrier route
+148
+.554
+103
+Full pool
+148
+.842
+127
+Table 36. CADFit on a 148-file ABC-EVAL subset. The subset
+contains 37 files per face-count tier. All methods are evaluated on
+the same files. IND counts missing and unscorable outputs as zero.
+of whole-file B-rep face count (1–15, 16–40, 41–100 and
+more than 100 faces) and took the same number from each
+tier. Removing files that lack any of MM-CAD’s modali-
+ties without replacement leaves 137, 134, 129 and 133 files.
+None of its files appears in our training data (checked by
+identifier). The 748 parts in main-paper Table 1 combine
+the 400 single-solid files from ABC-EVAL with 348 single-
+solid CADBench ABC parts, 58 per split and tier. This
+size lets every method run on every part, including per-part
+search baselines such as CADFit (mean 1,804 s per part).
+CADBench divides each split’s 3,000 designs into its own
+low, medium and high face-count tiers of 1,000 designs,
+with boundaries set per split [11]. Main-paper Fig. 3 uses
+the ABC-EVAL tiers, while main-paper Table 3 and Ta-
+ble 23 use the CADBench tiers. On meshes, we return the
+shortest candidate whose fit to the input mesh lies within
+0.001 of the best (Sec. D, Mesh programs).
+First STEP root.
+Every method and check loads each file
+with the CadQuery STEP importer and takes the first trans-
+ferred root, which is the first shape returned by Open CAS-
+CADE’s STEP reader. That root is the whole file in 367
+of the 533 files. Among the 166 files with several roots,
+the first root is a single solid in 123, a compound in 36 and
+a shell in 7; 29 first roots have no face and score zero for
+every method. Out of the 533 files, 400 contain one solid,
+121 contain several and 12 contain none. Mesh inputs exist
+for 477 files, and the IND scorer rejects another 21 non-
+manifold reference meshes.
+Failures, reference ceiling and paired intervals.
+For
+each row of main-paper Table 1, Table 37 lists how many
+parts lack a valid output along with the mean IND over
+valid outputs alone. Valid-only means favor rows that fail
+often. From the B-rep input, 403 of the 748 parts receive
+a volume-exact program. Because the B-rep route has no
+section-stack fallback and its 143 failures score zero, its
+overall mean IND (.736) falls below the mesh route’s (.864),
+even though it produces about four times as many volume-
+exact programs (403 against 102). Over valid outputs, the
+B-rep route scores .910 (Table 37). Since the mesh route’s
+input is a tessellation of the same B-rep, the stored outputs
+of the two routes can also be combined: returning the B-
+32
+
+
+Main-paper Table 1 row
+IND Failures Valid-only IND
+CAD-Recode v1.5 (points)
+.482
+212
+.673
+cadrille-RL (points)
+.641
+59
+.696
+Abra-CAD (points)
+.609
+155
+.768
+CADENA (mesh)
+.672
+131
+.814
+StepCAD (mesh)
+.546
+101
+.631
+CADFit (mesh)
+.444
+347
+.827
+Abra-CAD, search only (mesh) .648
+182
+.857
+Abra-CAD (mesh)
+.864
+64
+.945
+Ortho2CAD RL (drawing)
+.334
+48
+.357
+Abra-CAD (drawing)
+.744
+54
+.801
+Abra-CAD (B-rep)
+.736
+143
+.910
+Table 37. Failures and valid-only means on the 748 parts of
+main-paper Table 1. A failure has no output, an invalid output or an
+unresolvable IoU; it scores zero in the main table. For Ortho2CAD
+RL, 26 further valid outputs score IoU 0; counting them as failures
+gives 74 failures and .371.
+rep program where it is volume-exact within V = 100 (403
+parts) and the mesh route’s output elsewhere gives mean
+IND .870, a share of .825 with IND of at least .95, OSC
+.826, FeatR95 .792 and 407 verified outputs. The mesh
+route alone gives .864, .814, .793, .731 and 274, and the
+B-rep row alone has 417 verified outputs.
+CADFit fails
+on 347 parts: 185 from ABC-EVAL and 162 from CAD-
+Bench. These failures include 47 ABC-EVAL files with no
+usable input mesh (StepCAD has the same 47), 41 ABC-
+EVAL time-outs at the 7,200 s cap and 25 invalid B-reps.
+On CADBench, 76 of 346 runs hit the 7,200 s cap. CAD-
+Bench reports a valid-shape rate of .981 for CADFit across
+its splits [11]. The two evaluations differ as follows. We
+ran CADFit’s public release on the input meshes of main-
+paper Table 1 with a 7,200 s per-part cap, and main-paper
+Table 1 reports mean IND with every failure scored zero.
+CADBench instead reports tier medians; it also scores fail-
+ures zero, but a median changes little while failures are
+few. Returning the reference B-rep itself scores .932 IND
+across the 748 parts (.890 on ABC-EVAL and .980 on CAD-
+Bench): every scorable part reaches at least .999, while 51
+references cannot be scored. Paired bootstrap 95% intervals
+(10,000 resamples) give +.193 [+.168, +.218] IND for the
+mesh route over CADENA (better on 640 parts, worse on
+48) and +.409 [+.390, +.429] for the drawing route over
+Ortho2CAD RL (better on 677, worse on 28).
+Restricting evaluation to the 697 parts with a scorable
+reference raises every mean without changing the row rank-
+ing (Table 38). On this subset, the mesh route reaches .916
+IND compared with .713 for CADENA, and the drawing
+route reaches .789 compared with .355 for Ortho2CAD RL.
+Our search programs are lists of actions on the target’s
+faces, which the emitter writes out as scripts (Table 13). Re-
+turned search programs from the mesh route have a median
+of 1 action, while those from the B-rep route have a me-
+dian of 3 actions across the 668 programs that build a solid.
+IND
+IND ≥.95
+Main-paper Table 1 row
+748
+697
+697
+CAD-Recode v1.5 (points)
+.482
+.511
+.118
+cadrille-RL (points)
+.641
+.681
+.144
+Abra-CAD (points)
+.609
+.643
+.264
+CADENA (mesh)
+.672
+.713
+.354
+StepCAD (mesh)
+.546
+.581
+.146
+CADFit (mesh)
+.444
+.474
+.323
+Abra-CAD, search only (mesh) .648
+.692
+.634
+Abra-CAD (mesh)
+.864
+.916
+.864
+Ortho2CAD RL (drawing)
+.334
+.355
+.009
+Abra-CAD (drawing)
+.744
+.789
+.372
+Abra-CAD (B-rep)
+.736
+.788
+.722
+Reference B-rep returned
+.932 1.000
+1.000
+Table 38. Main-paper Table 1 on the parts with a scorable ref-
+erence. Mean IND over all 748 parts, mean IND over the 697
+parts whose reference can be scored, and the share of those 697
+parts with IND at least .95. Failures score zero. Outputs are scored
+against the reference mesh. The last row returns the reference B-
+rep itself, tessellated and scored in the same way. On 51 parts it
+produces no valid IoU, so their references cannot be scored. The
+697 column drops these 51 parts from every row. The 748 col-
+umn keeps them in every row: a row scores zero on those parts
+unless its output has a valid IoU against the reference mesh. Six
+rows have a valid IoU on eight or nine of the 51 parts (Abra-CAD
+from meshes, drawings, and points; CADENA; cadrille-RL; and
+Ortho2CAD RL). In Table 37, a row’s failure count includes only
+its own missing or invalid outputs and unresolvable IoUs, so it can
+be below 51; Ortho2CAD RL has 48.
+Section-stack programs are long because each section is its
+own profile (Table 39).
+CADFit on a 148-file subset.
+The CADFit comparison
+uses 37 files per face-count tier (Table 36). CADFit [40]
+optimizes extrude, revolve, fillet and chamfer programs for
+IoU against the input mesh using a DINOv2-based sketch
+prior. On this subset, CADFit produces 82 scorable outputs,
+compared with 103 for the Carrier route and 127 for the Full
+pool; 69 parts have scores for both CADFit and the Carrier
+route. CADFit failures include missing programs, invalid
+STEP files and non-manifold predictions or references. On
+the 128 parts that have mesh inputs for both routes and an
+available reference, CADFit scores .511, the Carrier route
+scores .617 and the Full pool scores .934.
+StepCAD.
+We run the public release in its 3-minute set-
+ting on an NVIDIA L4 GPU with 12 vCPUs.
+CADENA.
+CADENA [24] completes rollouts on all 477
+available inputs in about 3.48 GPU-hours on an RTX 4090,
+yielding 430 scorable predictions. Its mean IND is .8050
+among those predictions and .6495 across all 533 files. On
+the 400 single-solid files, the Full pool reaches .8393 mean
+33
+
+
+Returned programs
+n
+Tokens
+Operations
+Lines
+Faces
+748 parts of main-paper Table 1
+CAD-Recode v1.5 (points)
+701
+285
+30
+3
+21
+cadrille-RL (points)
+701
+163
+19
+3
+16
+Abra-CAD (points)
+604
+19,426
+1,405
+7
+2,388
+CADENA (mesh)b
+337
+140
+3
+16
+23.5
+StepCAD (mesh)
+682
+493
+43
+7
+29
+CADFit (mesh)
+531
+1,076
+87
+87
+46
+Abra-CAD, search only (mesh)
+–
+–
+–
+–
+53
+Abra-CAD (mesh): search programs
+360
+–
+–
+–
+34
+Abra-CAD (mesh): section stacksa
+701
+1,114
+101
+7
+224
+Ortho2CAD RL (drawing)
+718
+370
+44
+18
+14
+Abra-CAD (drawing)
+710
+6,449
+22
+30
+578
+Abra-CAD (B-rep)
+529
+656
+51
+69
+37
+CADBench, ours
+STEP input, DeepCAD
+2,969
+220
+18
+29
+10
+STEP input, Fusion 360
+2,697
+374
+23
+41
+12
+STEP input, ABC Extrude
+2,757
+995
+104
+115
+71
+STEP input, ABC All-Ops
+2,355
+870
+68
+86
+40
+Mesh input, search only (348)
+–
+–
+–
+–
+64.5
+Mesh input, with fallback (348)
+–
+–
+–
+–
+74
+Table 39. Program size. Each row reports medians per returned program: tokens, CadQuery operations, and non-empty script lines
+measured with CADBench’s code metrics [11], along with the faces of the output solid. Here n is the number of measured programs.
+Faces are counted over the output solids, and this count can differ from n. Operations count every CadQuery call, including sketch
+segments and selectors. Line counts depend on formatting: CAD-Recode and cadrille write one chained expression. For the mesh route,
+programs are split into search programs and section stacks. aScript counts are over the section-stack programs written for 701 parts; face
+counts are over the 337 returned. bABC-EVAL parts only. –: not available; for mesh-route search programs, the text reports action counts
+instead.
+IND against .6510 for CADENA. CADENA achieves IND
+of at least .999 on four parts, compared with 72 for the Car-
+rier route without merging and 188 for the Full pool.
+Published comparisons.
+Willis et al. [55] report 62.3%
+and 67.5% exact recovery at 20 and 100 Fusion Gym steps
+on the 1,725 Gallery test designs. Although we share that
+dataset, our kernel, action space and budget unit differ.
+Zone graphs [57] extend each target face to partition space
+into zones and run a learned best-first search over extru-
+sions that fill the inside zones. Their representation cov-
+ers 80% of the 8,625 designs in the Gallery reconstruction
+dataset. This figure measures coverage rather than a recov-
+ery rate within a budget, and they evaluate their search on
+its own 440-design test set. CADReasoner [23] reports .491
+mean IoU on the MCB benchmark points after five greedy
+edits, while CADEvolve [13] reports .514 and .552 for its
+two RL models from rendered views; both protocols dif-
+fer from IND. RLCAD [58] reads extrusions and revolves
+from B-rep faces. Its latest version reports .900 IoU against
+.568 for the Gallery agent on its own test set, while an
+earlier version reported .876 against .739 on 500 ABC B-
+reps. For that comparison, the RLCAD authors extended the
+Gallery agent to support revolves and retrained it on their
+own data. BrepCoder [26] predicts DeepCAD command
+sequences from B-reps, reaching 89.34% command accu-
+racy and 82.01% parameter accuracy. Because we found
+no trained zone-graph, RLCAD or BrepCoder model that
+we could run on our test sets, we cite their published num-
+bers. ParaCAD [45] generates parametric faces under its
+own protocol.
+Qualitative figure.
+Main-paper Fig. 3 shows single-solid
+ABC parts from the four whole-file face-count tiers for a
+subset of the methods in main-paper Table 1. We chose
+these parts from sheets of candidate parts; they are exam-
+ples, not a random sample. The value labeled IoU under
+each output is IND. All renderers in a row use the source
+solid’s camera, frame and scale.
+H. Further related work
+Target-derived actions on B-reps.
+The Fusion 360
+Gallery agent [55] and zone graphs [57] derive candidate
+extrusions from the faces of the target. RLCAD [58] fol-
+lows the same idea and adds revolves. Zone graphs also
+extend every target face to partition space into zones. CAD-
+34
+
+
+Parser [60] and Brep2Seq [59] predict feature sequences
+from B-rep input. We expand the tool set with holes, fin-
+ishing operations (fillets, chamfers, and shells), and defea-
+tured bodies. Before any kernel replay, we screen Boolean
+combinations of these tools using inside/outside probe bits.
+Self-training of shape programs.
+PLAD [22] and
+SIRI [16] train a program inferrer on its own best programs.
+Our expert iteration follows the same loop: it keeps only
+volume-exact programs and anchors the policy to its start-
+ing point with a KL term. Alternating search and imitation
+also underlies DreamCoder [15] and expert iteration [2].
+Cell-complex reconstruction.
+Chauve et al. [8] split
+space with detected planes and label each cell as inside or
+outside. PolyFit [38] intersects detected planes to form can-
+didate faces and selects a watertight subset via binary lin-
+ear programming. Kinetic Shape Reconstruction [4] parti-
+tions space into convex cells and labels them with a min-
+cut, just as our mesh route does with curved carriers. Both
+are limited to planes. ComplexGen [17] generates a full
+B-rep chain complex from points. SPFN [30] fits primi-
+tives to points with a supervised network. Our mesh and
+point routes combine analytic fitting and set-prediction net-
+works with a cell-complex min-cut. Point2CAD [34] and
+PlankAssembly [20] handle related inputs. Point2Cyl [52]
+recovers extrusion cylinders from point clouds.
+Three-view reconstruction and the visual hull.
+Classi-
+cal methods reconstruct solids from orthographic views [49,
+51, 54]. The visual hull intersects silhouette cones [29]. Our
+drawing route belongs to this family: it intersects a box with
+the extruded view outlines, cuts the interior, and checks the
+result against the input lines by re-projection.
+Metrics.
+CADENA [24] scores matches using a normal
+gate, and SPFN [30] measures per-primitive coverage. OSC
+builds on both. NH-Rep [19] shows that a Boolean tree over
+B-rep patches always exists, so volume exactness does not
+determine the boundary. We therefore also report boundary
+and feature metrics (OSC and FeatR95).
+I. Results by part complexity
+Figure 4 and Table 40 group the 748 parts from main-paper
+Table 1 by the number of features Quiddity recognizes on
+the reference, using doubling bins.
+Figure 5 splits each
+route’s parts by outcome: no output, IND below .5, IND
+from .5 to .95, and IND of at least .95. For the B-rep route,
+the share of parts with IND of at least .95 drops from .91 at
+1–4 features to .50 at 80 or more. Up to 79 features, the B-
+rep route holds the highest or tied-highest OSC and FeatR95
+of the four routes; at 80 or more, the mesh route is higher
+(OSC .64 versus .54, FeatR95 .57 versus .50). The point
+and drawing routes stay below both in OSC and FeatR95 at
+every complexity level. Figure 6 shows the share of feature
+instances each route recovers by Quiddity family. Among
+families with at least 1,000 instances, freeform surfaces and
+chamfers are the least recovered for the B-rep and mesh
+routes.
+J. Entity representation and program execu-
+tion
+All kernel operations, replays, and exports use Open CAS-
+CADE Technology 7.9.3 through the OCP 7.9.3.1 bindings,
+with CadQuery 2.8 [6, 41]. The extractor stores support-
+ing surfaces, oriented loops, edges, coedges, incidence, and
+per-instance identifiers. Trimmed faces keep their analytic
+supports and boundaries.
+The extractor can also record
+freeform supports, though the analytic builder and most
+actions cannot construct them. The B-rep tools read face
+types, axes, radii, areas, centroids, UV samples, and the
+convexity of shared edges. For defeaturing and symme-
+try tests, they use whole-solid kernel operations. Program
+construction resolves references against the observed tar-
+get. On a 512-part sample, extraction succeeded on every
+B-rep. Rebuilding the stored representation preserved ge-
+ometry and boundary in all 512 cases, and 511 passed the
+topology check.
+K. Description-length diagnostics
+Geometry.
+Our two-part code [47] charges Lδ(E) +
+Lδ(O | E) for carriers E and observations O. Greedy mini-
+mum description length selects carriers from a fixed pool at
+precision δ. The set code charges for types and parameters,
+taking advantage of recurring directions, axes, and sizes.
+Each unexplained point costs 3 log2(1/δ) bits in normalized
+coordinates. Learned proposals mainly shorten the observa-
+tion code by leaving fewer points uncoded (Table 41). Con-
+ditional carrier coding measures reference surfaces given
+the observation and fitted predictions. Carriers paired with a
+prediction use the predicted slot existence, type, and param-
+eter uncertainty estimated on separate folds, while unpaired
+carriers use an analytic dictionary. At precision .003, the
+dictionary saves 283.7 bits per Zero-to-CAD part and 102.1
+bits per ABC part over the RANSAC-conditioned code, and
+learned proposals shorten the code further.
+Programs.
+Given a target T, a successful path a1:k,
+and states st, the conditional code length is bπ
+=
+−P
+t log2 π(at | st, T) bits. Across 800 solved paths, six
+of seven policies show an approximately linear relation be-
+tween log2 N (search expansions) and bπ, with slopes .725–
+.795 and R2 = .86–.93, whereas depth gives R2 = .37–.55.
+Offline distillation is the exception, with slope .400. These
+35
+
+
+0
+1-4
+5-9
+10-19
+20-39
+40-79
+80+
+Quiddity features per part
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+IND (mean, 95% CI)
+0
+1-4
+5-9
+10-19
+20-39
+40-79
+80+
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+IND ≥ .95 (share)
+0
+1-4
+5-9
+10-19
+20-39
+40-79
+80+
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+OSC
+0
+1-4
+5-9
+10-19
+20-39
+40-79
+80+
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+FeatR95
+Points
+Mesh
+Drawing
+B-rep
+Figure 4. Our four routes by number of recognized features on the 748 parts of main-paper Table 1: mean IND with 95% bootstrap
+intervals, the share of parts with IND of at least .95, OSC and FeatR95. Bins and counts as in Table 40.
+0
+1-4
+5-9
+10-19
+20-39
+40-79
+80+
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+share of parts
+Points
+0
+1-4
+5-9
+10-19
+20-39
+40-79
+80+
+Mesh
+0
+1-4
+5-9
+10-19
+20-39
+40-79
+80+
+Drawing
+0
+1-4
+5-9
+10-19
+20-39
+40-79
+80+
+B-rep
+no output
+IND < .5
+IND .5–.95
+IND ≥ .95
+Figure 5. Outcomes by number of recognized features: for each route, the share of parts with no output, IND below .5, IND from .5 to
+.95, and IND of at least .95.
+fits describe known successful paths under the tested pol-
+icy and search. Code length depends on the action language
+and does not estimate a global minimum. For our policy ar-
+chitecture, alternative spellings and orderings of equivalent
+actions account for 2.63 bits (95% interval [1.92, 3.55]) out
+of 6.91 bits per solved path.
+36
+
+
+Points
+Mesh
+Drawing
+B-rep
+Features
+n
+IND
+≥.95
+OSC
+F95
+IND ≥.95 OSC F95
+IND ≥.95 OSC F95
+IND ≥.95 OSC F95
+0
+16
+.421
+.25
+.31
+–
+.812
+.81
+.81
+–
+.796
+.69
+.58
+–
+.812
+.81
+.81
+–
+1–4
+117
+.593
+.38
+.42
+.13
+.969
+.96
+.94
+.89
+.891
+.65
+.68
+.30
+.930
+.91
+.96
+.96
+5–9
+109
+.663
+.41
+.39
+.07
+.947
+.90
+.86
+.80
+.866
+.54
+.59
+.19
+.886
+.85
+.87
+.88
+10–19
+134
+.658
+.25
+.33
+.05
+.898
+.85
+.79
+.70
+.798
+.40
+.50
+.13
+.805
+.75
+.84
+.79
+20–39
+126
+.662
+.21
+.26
+.04
+.871
+.81
+.71
+.58
+.727
+.17
+.36
+.06
+.695
+.60
+.76
+.69
+40–79
+109
+.636
+.16
+.22
+.02
+.857
+.77
+.69
+.60
+.692
+.22
+.29
+.05
+.658
+.55
+.69
+.64
+80+
+109
+.606
+.15
+.11
+.01
+.848
+.79
+.64
+.57
+.645
+.15
+.18
+.03
+.594
+.50
+.54
+.50
+all valid
+720
+.632
+.26
+.29
+.05
+.897
+.85
+.77
+.69
+.772
+.36
+.44
+.13
+.764
+.70
+.78
+.74
+Table 40. Our four routes by number of recognized features. We group the 748 single-solid ABC parts from main-paper Table 1 by the
+number of features Quiddity recognizes on the reference (the count that FeatR95 divides by). IND is the mean of the per-part IND values
+from main-paper Table 1, with failures scored as 0; because the “all valid” row averages over 720 parts rather than 748, its IND is higher
+than in main-paper Table 1. The ≥.95 column gives the share of parts with IND at least .95. OSC and FeatR95 include every part with a
+valid reference and score missing or failed outputs as 0, so every column covers the same parts. Main-paper Table 1 instead averages OSC
+and FeatR95 over each row’s own eligible parts (Sec. F), giving slightly higher values than the “all valid” row. FeatR95 is undefined for
+parts with no recognized features. We exclude 28 parts whose reference has no valid face or could not be recognized.
+Coding setup
+Zero-to-CAD (771) ABC (318)
+Two-part code of observed points
+RANSAC + regularities
+5,547.6
+2,617.0
+With point slots
+2,343.3
+1,210.1
+With completion
+3,062.6
+1,577.7
+Conditional code of reference carriers
+RANSAC + regularities
+395.9
+167.2
+With point slots
+378.5
+159.3
+With completion
+376.5
+155.5
+Table 41. Geometry coding at precision δ = .003. Values are
+mean bits per part. Each learned row adds one proposal source
+to the same analytic baseline. Top: each code explicitly includes
+unexplained observations. Bottom: each code conditions on the
+observations and encodes reference carriers (the untrimmed sur-
+faces underlying the faces).
+37
+
+
+Points
+Mesh
+Drawing
+B-rep
+hole (5636)
+round profile (4851)
+fillet (4530)
+chamfer (3939)
+section recess (3341)
+blend (2990)
+step level (2184)
+freeform surface (1935)
+section passages (1393)
+flat (1313)
+boss (1309)
+riser (1236)
+slot (788)
+prismatic pocket (702)
+pocket (697)
+plate (569)
+channel (494)
+hole pattern (341)
+pad (166)
+turned step (148)
+through steps (110)
+pocket patterns (58)
+v channels (57)
+polygonal bosses (47)
+thin wall bodies (46)
+turned body (45)
+slot patterns (44)
+interior void (41)
+countersinks (35)
+0.01
+0.44
+0.02
+0.53
+0.01
+0.62
+0.04
+0.54
+0.03
+0.44
+0.05
+0.46
+0.00
+0.12
+0.02
+0.18
+0.00
+0.61
+0.01
+0.44
+0.01
+0.59
+0.02
+0.50
+0.02
+0.82
+0.10
+0.72
+0.01
+0.05
+0.00
+0.08
+0.00
+0.69
+0.00
+0.48
+0.00
+0.91
+0.05
+0.58
+0.03
+0.34
+0.03
+0.39
+0.08
+0.85
+0.24
+0.84
+0.00
+0.75
+0.04
+0.72
+0.00
+0.11
+0.00
+0.12
+0.00
+0.70
+0.01
+0.31
+0.08
+0.86
+0.15
+0.87
+0.00
+0.96
+0.03
+0.97
+0.00
+0.44
+0.00
+0.50
+0.00
+0.92
+0.02
+0.66
+0.09
+0.89
+0.19
+0.80
+0.00
+0.93
+0.13
+0.99
+0.00
+0.69
+0.00
+0.14
+0.00
+0.58
+0.07
+0.58
+0.00
+0.62
+0.06
+0.66
+0.00
+0.50
+0.09
+0.70
+0.04
+1.00
+0.09
+0.96
+0.00
+0.80
+0.05
+0.86
+0.00
+0.32
+0.00
+0.37
+0.00
+0.09
+0.00
+0.57
+Figure 6. Recovered feature instances by family on the 748 parts
+of main-paper Table 1. For each Quiddity family with at least 30
+instances on the references (count in parentheses), the share of in-
+stances that each route recovers: every supporting face is covered
+at least .95 at τ = 10−3, as in FeatR95. Instances are pooled over
+parts; a missing output recovers none.
+38

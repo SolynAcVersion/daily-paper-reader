@@ -1,0 +1,2706 @@
+OrthoLatentCAD: Orthographic Spatial Latents for Hand-Drawn CAD Program
+Generation
+Xiaolei Zhou
+Xinjie Zhu
+Chuangjie Fang
+Chenyu Wang
+Jianwei Zheng
+Zhejiang University of Technology
+Front
+Right
+Top
+1x
+2x
+3x
+OrthoLatent
+CAD
+OrthoLatent
+CAD
+Circle：
+ point: (0.06,-0.09) 
+ radius: 0.3
+ direction: CW
+Extrude：
+ sketch plane: (0.0, 0.0, 0.0) 
+ oringin: (-0.3, -0.6, 0.0)
+ extrude: 0.2
+Op: new_body
+<EOS>: End-Of-Sequence
+<SOL>: Start-Of-Loop
+Circle：
+ point: (0.06,-0.09) 
+ radius: 0.3
+ direction: CW
+Extrude：
+ sketch plane: (0.0, 0.0, 0.0) 
+ oringin: (-0.3, -0.6, 0.0)
+ extrude: 0.2
+Op: new_body
+<EOS>: End-Of-Sequence
+<SOL>: Start-Of-Loop
+CAD 
+Compiler
+Figure 1. Task overview. OrthoLatentCAD converts one or more hand-drawn orthographic views into executable CAD command sequences
+that compile into editable 3D models.
+Abstract
+Freehand orthographic drawings capture early design intent,
+yet recovering executable sketch–extrude CAD programs
+from raster front, right, and top views remains challenging:
+noisy, dimension-free 2D layouts must be reconciled into
+an ordered construction history. We introduce Hand2CAD,
+a benchmark of 215K ABC-derived synthetic orthographic-
+drawing–CAD program pairs and 1,000 real three-view sets
+drawn by CAD-trained participants. Recovering CAD pro-
+grams from orthographic drawings requires both cross-view
+geometric reasoning and alignment between visual features
+and program representations. We propose OrthoLatentCAD
+to address these two challenges. It fuses local geometry
+with global context on canonical planes, exchanges evidence
+between paired plane lines indexed by the same shared-axis
+coordinate, and maps the spatial representation to ordered
+program latents through queries inherited from a frozen CAD
+autoencoder. Across the evaluated one- to three-view config-
+urations, OrthoLatentCAD outperforms protocol-matched
+baselines in procedural accuracy, compiled geometry, and
+CAD-kernel validity while benefiting from additional views.
+Without real-data fine-tuning, it also outperforms the base-
+lines on held-out real drawings. We will release the dataset,
+code, and evaluation scripts.
+1. Introduction
+Freehand front, right, and top views provide a lightweight
+medium for expressing early mechanical-design intent,
+whereas downstream CAD workflows require editable histo-
+ries of sketches and feature operations. This paper studies
+how to recover an executable sketch–extrude program from
+such raster drawings. Unlike final-shape reconstruction, the
+task must infer not only the part geometry but also the sketch
+planes, feature parameters, and ordered operations that con-
+struct it, so that the result can be compiled and subsequently
+edited in a CAD system. This recovery is difficult because
+hand drawings omit explicit dimensions and standardized
+drafting conventions, contain stroke and cross-view align-
+ment noise, and distribute complementary evidence across
+views. A successful model must therefore reconcile am-
+biguous multi-view evidence while producing a construction
+history that is both geometrically faithful and executable by
+a CAD kernel.
+Existing CAD generation methods learn construction-
+history priors from symbolic sequences, latent codes, par-
+tial CAD states, or 3D observations [30, 44–46].
+Mul-
+timodal systems extend CAD generation to text and im-
+ages [1, 4, 5, 27, 48, 51], while orthographic reconstruction
+methods recover wireframes, solids, or parametric code from
+technical drawings [18, 19, 36, 43]. More closely related to
+our task, Drawing2CAD maps vector drawings to sketch–
+1
+arXiv:2611.28646v1  [cs.CV]  21 Nov 2026
+
+
+extrude programs [37]. For freehand orthographic rasters,
+recovering such programs requires combining complemen-
+tary geometric evidence across views and connecting visual
+features to program representations. We address these chal-
+lenges by explicitly modeling shared-axis correspondences
+across front, right, and top views and aligning the resulting
+spatial features with a learned program-latent space.
+Beyond differences in input and output protocols, this
+task exposes two coupled structural mismatches. First, or-
+thographic views are not an unordered set of images: the
+front, right, and top views lie on canonical planes, and
+each plane pair shares one physical axis. Lines sampled
+from a plane pair at the same coordinate along their shared
+axis provide complementary evidence associated with the
+same coordinate section in 3D, whereas generic token fu-
+sion leaves this relation implicit. Second, visual features
+encode spatial appearance, whereas CAD programs describe
+geometry through ordered construction operations. Bridg-
+ing these representations requires a mapping from drawing
+evidence to a representation suitable for program decoding.
+We learn this target representation with a CAD sequence
+autoencoder and freeze it during visual training, providing
+a stable program-latent interface for cross-modal alignment.
+These mismatches also affect executability: locally plausible
+predictions may violate sketch closure, operation order, or
+feature dependencies and consequently fail to compile. The
+task thus requires both coordinate-consistent spatial reason-
+ing and effective visual-to-program alignment.
+To support a controlled study of this setting, we introduce
+Hand2CAD, a benchmark pairing orthographic raster draw-
+ings with executable sketch–extrude programs. Its synthetic
+component contains 215K ABC-derived pairs and supports
+training and evaluation across one- to three-view input con-
+figurations. Its real component contains 1,000 three-view
+sets produced by 20 CAD-trained participants and enables
+evaluation of cross-domain transfer without real-set fine-
+tuning. Further construction details and dataset statistics are
+provided in the supplementary material.
+On this benchmark, we propose OrthoLatentCAD, a
+coordinate- and slot-consistent framework that maps ortho-
+graphic evidence to the ordered latent interface of a fixed
+CAD decoder. A CAD sequence autoencoder first estab-
+lishes this decoder-compatible latent space. For visual map-
+ping, Orthographic Spatial Lifting (OSL) combines local
+geometry with global context on canonical planes, while Or-
+thographic Mamba Propagation (OMP) uses four-direction
+intra-plane scans and bidirectional exchange between paired
+plane lines indexed by the same shared-axis coordinate.
+Program-Latent Alignment (PLA) then predicts the target
+program latent through ordered queries inherited from the
+autoencoder, after which the frozen decoder produces an
+executable command sequence. In this way, spatial corre-
+spondence is handled before program decoding, while the
+visual predictor is anchored to the ordered latent interface
+learned from CAD sequences.
+We evaluate OrthoLatentCAD against three protocol-
+matched baselines, with view-count comparisons spanning
+one to three views. It consistently improves procedural ac-
+curacy, compiled geometry, and CAD-kernel validity, with
+further gains as additional views are provided. Component
+ablations support OSL, the two OMP propagation paths, and
+PLA as complementary parts of the framework. OrthoLa-
+tentCAD also outperforms the baselines on held-out real
+drawings without real-data fine-tuning.
+The contributions are threefold:
+• We introduce Hand2CAD, a benchmark for executable
+CAD-program recovery from freehand orthographic
+rasters, comprising 215K synthetic pairs and 1,000 real
+three-view sets.
+• We propose OrthoLatentCAD, which couples canonical-
+plane spatial reasoning and shared-axis evidence propaga-
+tion with an autoencoder-anchored, decoder-compatible
+latent interface.
+• Protocol-matched comparisons and component ablations
+demonstrate improvements in procedural accuracy, com-
+piled geometry, and CAD-kernel validity across view
+counts, together with stronger transfer to held-out real
+drawings.
+2. Related Work
+2.1. CAD Program Generation and Program Priors
+DeepCAD represents sketch–extrude histories as command–
+argument
+sequences
+[44],
+and
+subsequent
+methods
+strengthen CAD program priors through codebooks, hi-
+erarchical latents, state-space sequence models, diffusion,
+and controllable generation [8, 30, 41, 45, 46, 50]. Re-
+cent work further scales these priors to longer construction
+histories: GeoFusion-CAD represents CAD programs as
+hierarchical trees and combines structure-aware diffusion
+with state-space modeling to capture long-range geomet-
+ric and topological dependencies [52]. Other systems infer
+CAD structure from point clouds or boundary representa-
+tions [9, 16, 20, 23, 33, 47], while multimodal methods con-
+dition generation on text, scripts, rendered images, image-
+derived geometry, or natural photographs [1, 4, 5, 27, 48, 51].
+Building on these program priors, we combine coordinate-
+aware processing of freehand orthographic rasters with align-
+ment to a pretrained CAD latent space. The CAD autoen-
+coder remains frozen during visual training, providing a
+fixed target representation and decoder.
+2.2. Orthographic Drawing and Sketch-Based CAD
+Reconstruction
+Classical orthographic reconstruction recovers wireframes
+or solids from 2D projections through geometric constraints,
+2
+
+
+topology reasoning, and optimization [13, 14, 22, 32, 42];
+single-view freehand methods similarly infer abstract 3D
+interpretations from edge–vertex drawings [31]. Recent
+learned systems use orthographic cues for restricted shape
+programs, projection reasoning, or geometry reconstruc-
+tion [18, 36, 53].
+Methods closer to our task reconstruct parametric code
+from orthographic inputs.
+CAD2Program maps CAD-
+generated orthographic drawings to text-form parametric
+programs, while Ortho2CAD combines supervised fine-
+tuning and geometry-grounded reinforcement learning to
+generate CadQuery code from dimensioned first-angle draw-
+ings [19, 43]. SOV-CAD instead formulates reconstruction
+as sequential decision making, using target orthographic pro-
+jections, partial-model projections, and the active sketch as
+stepwise visual feedback [11].
+Drawing2CAD [37] maps vector drawings to sketch–
+extrude programs using separate command and argument
+decoders. Its encoder uses masked mean pooling to aggre-
+gate drawing tokens into a single global latent representation
+that conditions both decoders. Features from the command
+decoder further guide argument prediction.
+Sketch-based systems instead parse vectorized strokes,
+segmented features,
+interaction traces,
+or primitive-
+constraint graphs into CAD-related representations [24–
+26, 39], while sketch datasets capture geometric intent before
+complete CAD constraints are available [2, 10, 38].
+OrthoLatentCAD organizes raster evidence on canonical
+planes, exchanges information along shared axes, and maps
+the resulting spatial features to the ordered latent interface
+of a frozen CAD decoder. This design makes cross-view
+coordinate relations explicit before predicting the complete
+sketch–extrude program.
+2.3. Orthographic Spatial Latents and State-Space
+Propagation
+Tri-plane representations provide compact 3D-aware feature
+fields [3], while LRM-style models aggregate one or more
+images through transformer queries or tri-plane tokens [17,
+28]. CADCrafter and Img2CADSeq move latent prediction
+toward editable geometry through geometry encoders or
+hierarchical CAD sequence latents [4, 40].
+For long-range propagation, Mamba and Mamba-2 in-
+troduce selective state-space sequence modeling [7, 15]; vi-
+sual, multidimensional, and volumetric variants extend direc-
+tional scans to structured feature fields [6, 29, 34, 35, 49, 54].
+Within CAD generation, Mamba-CAD applies state-space
+modeling to command sequences, whereas GeoFusion-CAD
+combines a hierarchical program tree with state-space diffu-
+sion for longer construction histories [30, 52].
+In contrast, OMP applies four-direction state-space prop-
+agation within canonical orthographic planes and bidirec-
+tional exchange between paired lines indexed by the same
+Front
+Right
+Top
+Front
+Right
+Top
+3D Model
+3D Model
+Figure 2. Samples from the Hand2CAD benchmark. Ortho-
+graphic drawing views and their corresponding compiled 3D CAD
+models.
+shared-axis coordinate. PLA then maps this coordinate-
+structured field to the fixed decoder’s ordered program-latent
+interface.
+3. Problem Setting and Hand2CAD Benchmark
+3.1. Task Definition
+Given one or more rasterized orthographic views of a single
+mechanical part, the task is to recover the corresponding
+executable sketch–extrude CAD program. The drawings
+preserve view-specific contours and approximate cross-view
+correspondences, but omit the dimensions, sketch planes,
+construction history, and feature operations needed to spec-
+ify that program explicitly. A successful prediction must
+therefore recover both part geometry and its ordered con-
+struction logic rather than only produce a plausible 3D shape.
+Let V ⊆{F, R, T} denote the available front, right, and
+top views, and let IV = {Iv | v ∈V} denote their raster
+drawings. We represent the target program as a command–
+argument sequence y = {(ct, at)}Ny
+t=1, where Ny is the pro-
+gram length, ct specifies the command type, and at contains
+its quantized argument tokens. We formulate orthographic-
+drawing-to-CAD generation autoregressively as:
+pθ(y | IV) =
+Ny
+Y
+t=1
+pθ(ct | IV, y<t) pθ(at | IV, y<t, ct).
+(1)
+Here, y<t = {(ci, ai)}t−1
+i=1 denotes the preceding command–
+argument pairs, and θ denotes the trainable model parame-
+ters.
+3
+
+
+yz
+<EOS>: End-Of-Sequence
+<SOL>: Start-Of-Loop
+Circle：
+ point: (0.06,-0.09) 
+ radius: 0.3
+ direction: CW
+Extrude：
+ sketch plane: (0.0, 0.0, 0.0) 
+ oringin: (-0.3, -0.6, 0.0)
+ extrude: 0.2
+Op: new_body
+CAD  
+model
+Front
+Top
+Right
+CAD 
+Command
+s and 
+Arguments
+CAD Sequence Autoencoder
+Hand Drawn View Encoding
+ 
+Frozen 
+DINOv2
+CAD Encoder
+CAD parametric 
+model
+…
+…
+…
+…
+…
+…
+…
+…
+Orthographic Spatial 
+Lifting (OSL)
+Program-Latent 
+Alignment (PLA)
+Project layer
+Project layer
+CrossAttention
+CrossAttention
+Anchored Query Bank
+Anchored Query Bank
+CAD Decoder
+Masked Self-Attention
+Masked Self-Attention
+MLP
+MLP
+Decoder Block 
+CrossAttention
+CrossAttention
+xy
+xz
+G
+L
+B
+Residual 
+Fusion
+Intra-Plane 
+Propagation
+Shared-Axis 
+Exchange
+Orthographic Mamba 
+Propagation (OMP)
+Self-Attention
+Self-Attention
+MLP
+MLP
+Eencoder 
+Block
+Emebd
+Flatten → Spatial Memory U
+Stage 1
+Stage 2
+Query Bottleneck  
+Query Bottleneck  
+…
+…
+…
+…
+…
+…
+…
+…
+Cross-Attention
+Gated Residual 
+Fusion
+Canonical Placement
+Propagated Tri-Plane Field
+Origin: (-0.3, -0.6, 0.0)
+Encoder
+Embedding
+Figure 3. Overview of OrthoLatentCAD. Stage 1 learns an ordered CAD latent space through bottleneck queries B0. In Stage 2, OSL and
+OMP aggregate orthographic evidence on canonical planes, and PLA anchors visual queries to B0 to predict ˆzy for the frozen CAD decoder.
+3.2. Benchmark Overview
+Hand2CAD pairs each orthographic drawing set with its
+ground-truth executable CAD sequence and kernel-compiled
+solid, enabling evaluation of procedural accuracy, geomet-
+ric fidelity, and CAD-kernel validity. Its synthetic portion
+contains 215K ABC-derived sketch–CAD pairs represented
+under the DeepCAD-style sketch–extrude grammar [21, 44].
+For each retained sequence, we compile it into a solid,
+project the solid into aligned front, right, and top views
+with FreeCAD [12], and rasterize the resulting contours as
+drawing-style inputs. For cross-domain evaluation, 20 CAD-
+trained participants produce 1,000 real three-view drawing
+sets from distinct CAD programs sampled from the held-
+out filtered test split. These drawings are used exclusively
+for evaluation. The benchmark fixes the source-model split,
+command vocabulary, tokenization, and CAD-kernel compi-
+lation protocol across all compared methods. Representative
+samples are shown in Fig. 2; detailed filtering criteria, ren-
+dering settings, split construction, sequence statistics, real-
+drawing protocol, and metric definitions are provided in the
+supplementary material.
+4. OrthoLatentCAD
+OrthoLatentCAD combines coordinate-aware processing of
+orthographic drawings with alignment to a pretrained CAD
+program representation. As shown in Fig. 3, Stage 1 learns
+a CAD sequence autoencoder, whose encoder and decoder
+are then frozen. Stage 2 organizes and propagates visual
+evidence through OSL and OMP, and uses PLA to predict the
+program latent for the fixed decoder. At inference time, the
+CAD encoder is removed and the predicted latent conditions
+the fixed CAD decoder.
+4.1. CAD Sequence Autoencoder
+We train a deterministic CAD sequence autoencoder to define
+the target program-latent space for cross-modal learning.
+For a command–argument sequence y = {(ct, at)}Ny
+t=1, a
+Transformer encoder produces contextual states Hy, and
+a learnable query bank B0 ∈RK×Cz reads these states
+through the bottleneck Bcad:
+Hy = Eseq(Emb(y)),
+zy = Bcad(B0; Hy) ∈RK×Cz,
+ℓy,t = Dcad(zy; y<t).
+(2)
+Here, ℓy = (ℓy,t)Ny
+t=1 collects the teacher-forced command
+and argument logits, while the ordered queries in B0 define
+K latent slots of width Cz. The autoencoder minimizes the
+masked command and quantized-argument loss Lseq(ℓy, y)
+defined in the supplementary material:
+LAE(y) = Lseq(ℓy, y).
+(3)
+After Stage 1, the CAD encoder and decoder are fixed,
+zy serves as the supervision target for drawing-conditioned
+prediction, and a frozen copy of B0 anchors the PLA queries
+used in Stage 2. Unlike a single pooled code, the bottle-
+neck preserves K slots while removing dependence on the
+input sequence length. Joint training with the autoregres-
+sive decoder establishes the full ordered latent tensor as the
+interface for program reconstruction. Freezing the CAD
+4
+
+
+modules keeps the target latent representation and decoder
+fixed during Stage 2.
+4.2. Orthographic Spatial Lifting
+OSL combines spatially localized intermediate features with
+deep global context before canonical placement. For each
+view Iv, intermediate and deep blocks of the frozen DI-
+NOv2 encoder provide local-detail and global-context patch
+features, respectively. After two-dimensional positional en-
+coding and view-specific projection, let P loc
+v
+and P g
+v denote
+their spatial grids. A spatial residual branch refines P loc
+v
++ev
+into Lv, while pooled Transformer context produces global
+tokens Gv from P g
+v + ev, where ev identifies the source
+view. Cross-attention uses the shared spatial reference Bv
+to query the global tokens. A point-wise Gate module then
+predicts two fusion weights at each grid position from the
+local features and the retrieved global context:
+Bv = 1
+2(P loc
+v
++ P g
+v ) + ev,
+eGv = CA(Bv; Gv),
+[wloc
+v , wg
+v] = Softmax
+
+Gate([Lv∥eGv])
+
+,
+Hv = Bv + wloc
+v
+⊙sloc ⊙(Lv −Bv)
++ wg
+v ⊙sg ⊙( eGv −Bv).
+(4)
+Here, sloc and sg are learnable channel-wise scales. The
+gated residual update injects global context without over-
+writing spatially localized contours and endpoints. We use
+P = {xy, yz, xz} with p(F) = xz, p(R) = yz, and
+p(T) = xy. The deterministic map τv orients Hv on its
+assigned canonical plane, while a learned token mp repre-
+sents an unavailable plane:
+S(0)
+p
+=
+(
+τv(Hv),
+p = p(v), v ∈V,
+mp,
+p /∈p(V).
+(5)
+Stacking S(0)
+p
+over p ∈P yields S(0) ∈R3×Hs×Ws×Cs, a
+common spatial interface for observed and missing views.
+OSL enriches each view before cross-view communication.
+The deterministic map τv reorients the fused feature grid
+onto its assigned canonical plane.
+4.3. Orthographic Mamba Propagation
+Each lifted plane contains only the evidence visible in its
+associated projection. OMP resolves this incompleteness
+through four-direction intra-plane propagation and bidirec-
+tional exchange between paired plane lines indexed by
+the same coordinate along their shared axis. Let S(ℓ) =
+Stackp∈P S(ℓ)
+p
+be the state entering block ℓ. For d ∈D =
+{→, ←, ↓, ↑}, πp,d scans plane p into a sequence and π−1
+p,d
+restores its spatial layout:
+¯S(ℓ)
+p,d =
+
+π−1
+p,d ◦Min ◦πp,d
+
+S(ℓ)
+p
+
+,
+(p, d) ∈P × D,
+(6)
+(a) Same-coordinate line pairing
+Top: xy
+Front: xz
+y
+x
+xi
+z
+x
+xi
+Same xᵢ
+(b) Bidirectional exchange
+xy line
+SEP
+xz line
+Bidirectional Mamba-2
+Forward
+Reverse
+Restore order + mean
+Remove SEP + split
+Figure 4. Shared-axis exchange in OMP. (a) Fixing xi selects
+paired feature lines from the top (xy) and front (xz) planes, varying
+along y and z. (b) The lines, concatenated with a learned separator,
+undergo bidirectional Mamba-2 propagation before being split and
+written back. The same operation applies to all three shared axes.
+where Min is the intra-plane Mamba-2 operator. These
+directional scans connect distant contour fragments within a
+view while keeping the three planes separate. They cannot
+determine which evidence in another plane refers to the same
+spatial coordinate, which motivates the constrained cross-
+plane branch below.
+Figure
+4
+illustrates
+the
+shared-axis
+exchange
+branch.
+Cross-plane
+propagation
+follows
+A
+=
+{(xy, xz, x), (xy, yz, y), (xz, yz, z)}.
+For a plane p
+containing axis a, let κp(a) return the discrete coordinate
+index along a. For (p, q, a) ∈A, OMP extracts one line
+from each plane at the same shared-axis coordinate i:
+La,i
+p
+= S(ℓ)
+p [κp(a) = i, :],
+La,i
+q
+= S(ℓ)
+q [κq(a) = i, :],
+(eLa,i
+p , eLa,i
+q ) = X (ℓ)
+a (La,i
+p , La,i
+q ).
+(7)
+Here, X (ℓ)
+a
+concatenates the paired lines with a learned sep-
+arator, applies independent forward and reverse Mamba-2
+scans, averages their outputs after restoring the reverse order,
+and separates the two updated lines. With a fixed plane con-
+catenation order, bidirectional processing supplies context
+5
+
+
+from both scan directions. The xy/xz, xy/yz, and xz/yz
+pairs therefore interact at the same xi, yi, and zi, respectively.
+For example, at xi, the xy line varies along y and the xz
+line varies along z, providing complementary plane evidence
+associated with the coordinate section x = xi. The inter-
+acted lines are scattered back and averaged over the two axes
+incident to each plane, yielding ∆S(ℓ)
+p . Mean aggregation
+prevents a plane incident to two shared axes from receiving
+a systematically larger cross-plane update. A residual pro-
+jection with learned LayerScale γ(ℓ)
+p
+then fuses the original
+state, four directional features, and cross-plane update:
+S(ℓ+1)
+p
+= S(ℓ)
+p
++ γ(ℓ)
+p
+⊙ϕp
+
+[S(ℓ)
+p ∥Concat
+d∈D
+¯S(ℓ)
+p,d∥∆S(ℓ)
+p ]
+
+.
+(8)
+After L layers, the propagated tri-plane field is S(L) =
+OMP(S(0)).
+4.4. Program-Latent Alignment, Optimization, and
+Decoding
+PLA adapts the propagated spatial field to the decoder’s
+ordered latent interface by inheriting the Stage 1 bottleneck
+queries. We set Cs = Cz, so the frozen query bank can
+directly initialize the PLA query space without an additional
+dimensional projection:
+U = vec(S(L)) ∈R3HsWs×Cs,
+Q(0) = Q(0)
+PLA = sg(B0) + ∆Q,
+∆Qinit = 0,
+Q(j+1) = CAj(Q(j); U),
+j = 0, 1,
+ˆzy = Projz(Q(2)) ∈RK×Cz.
+(9)
+Here, Projz is slot-wise, sg(B0) is frozen, and ∆Q provides
+visual adaptation while retaining the inherited query indices.
+Because B0 and zy use the same K-slot order, PLA can com-
+pare corresponding latent positions directly. The inherited
+query bank provides the initial slot-wise reference, while
+∆Q adapts the queries to visual inputs.
+In Stage 2, the CAD modules and DINOv2 are frozen,
+while OSL, OMP, PLA, and ∆Q are trained through teacher-
+forced logits ˆℓy,t = Dcad(ˆzy; y<t):
+Llatent =
+1
+KCz
+∥ˆzy −sg(zy)∥2
+F ,
+L = λzLlatent + Lcmd + 2Larg.
+(10)
+Latent MSE aligns the ordered interface, while command
+and argument losses require ˆzy to remain functionally de-
+codable. The latent-weight schedule λz emphasizes early
+alignment and later decoder-visible reconstruction; gradients
+pass through, but do not update, the fixed decoder. At infer-
+ence, teacher forcing is removed and ˆy = Decode(Dcad, ˆzy)
+is generated autoregressively; CAD-kernel compilation is
+used only for evaluation.
+5. Experiments and Analysis
+Experiments test whether OrthoLatentCAD improves exe-
+cutable CAD recovery across view counts, which compo-
+nents account for the gains, and whether synthetic train-
+ing transfers to real drawings.
+All methods follow the
+Hand2CAD protocol; extended implementation and metric
+details are provided in the supplementary material.
+5.1. Evaluation Setup
+Before rendering, we split the synthetic data by source CAD
+model into 80%/10%/10% training, validation, and test sets.
+The real drawing set is reserved for cross-domain evalu-
+ation and is not used for training or fine-tuning. During
+OrthoLatentCAD visual training, we use the full synthetic
+training split and always retain the front view. The right and
+top views are independently retained with probability 0.85,
+with missing views represented by learned mask tokens. We
+evaluate the same trained model under F, F+R, and F+R+T
+inputs, without retraining for individual view configurations.
+We compare against three protocol-matched baselines.
+Adapted DeepCAD first trains the DeepCAD autoencoder,
+freezes its latent-to-sequence decoder, and learns a pooled
+DINOv2-to-latent mapper, whereas Hand2CAD jointly
+trains a concatenated multi-view conditioner and CAD
+sequence decoder end to end. Drawing2CAD-Raster re-
+tains Drawing2CAD’s encoder and dual-decoder architec-
+ture while replacing SVG embeddings with frozen DINOv2
+ViT-B/14 patch features. All methods share the source split,
+command vocabulary, quantized arguments, and CAD-kernel
+compilation pipeline.
+Implementation details.
+In OrthoLatentCAD, input
+views are resized to 224 × 224. OSL extracts features from
+blocks 6 and 12 of a frozen DINOv2 ViT-B/14 and projects
+them to 512 dimensions. We use three 16 × 16 feature
+grids and four OMP blocks. PLA uses 64 queries and two
+cross-attention layers. The CAD autoencoder uses a six-
+layer encoder, a two-layer cross-attention bottleneck, and
+a six-layer autoregressive decoder. Each training stage is
+optimized for 200 epochs using AdamW.
+We evaluate procedural accuracy, CAD-kernel validity,
+and compiled geometry. Command and parameter accuracies
+and IR are evaluated on the full test split, with command-type
+scores reported separately. Mean and Median CD measure
+reconstruction fidelity between valid predictions and their
+paired targets, whereas COV, MMD, and JSD characterize
+the generated shape distribution using separately sampled
+generated and reference sets. The supplementary material
+specifies the sampling, normalization, and aggregation pro-
+cedures.
+5.2. Quantitative and Qualitative Results
+CAD reconstruction. Encoding held-out ground-truth pro-
+grams and decoding autoregressively without teacher forcing
+6
+
+
+Front
+Right
+Top
+DeepCAD
+Hand2CAD
+Drawing2CAD-Raster
+Ours
+GT
+Figure 5. Qualitative comparison on hand-drawn orthographic inputs. Each row shows the front, right, and top views, followed by CAD
+outputs from DeepCAD, Hand2CAD, Drawing2CAD-Raster, OrthoLatentCAD (Ours), and the ground truth (GT).
+Model
+Views
+Procedural accuracy
+Distribution (valid)
+Instance CD (valid)
+Validity
+ACCcmd ↑
+ACCparam ↑
+Line↑
+Arc↑
+Circle↑
+Ext.↑
+COV↑
+MMD↓
+JSD↓
+Mean↓
+Median↓
+IR↓
+DeepCAD
+F+R+T
+76.4
+69.2
+79.4
+60.3
+61.2
+70.1
+80.1
+1.72
+3.98
+0.82
+0.53
+57.2
+Hand2CAD
+F
+79.8
+71.6
+82.4
+62.1
+64.2
+73.3
+81.7
+1.66
+3.80
+0.78
+0.49
+51.3
+Hand2CAD
+F+R
+81.5
+73.4
+83.8
+64.5
+67.1
+75.6
+82.3
+1.63
+3.74
+0.71
+0.45
+48.1
+Hand2CAD
+F+R+T
+83.1
+75.0
+85.8
+67.2
+69.9
+78.0
+82.9
+1.60
+3.71
+0.63
+0.40
+42.4
+Drawing2CAD-Raster
+F+R+T
+84.2
+74.3
+87.5
+69.2
+72.9
+80.2
+83.5
+1.55
+3.21
+0.53
+0.31
+36.4
+OrthoLatentCAD
+F
+85.2
+77.4
+87.4
+70.4
+73.0
+82.6
+82.8
+1.48
+3.42
+0.55
+0.36
+34.6
+OrthoLatentCAD
+F+R
+87.3
+79.2
+89.3
+73.2
+76.1
+85.0
+84.6
+1.39
+3.28
+0.49
+0.32
+30.8
+OrthoLatentCAD
+F+R+T
+89.0
+81.0
+91.2
+76.5
+79.3
+87.4
+86.6
+1.31
+3.10
+0.43
+0.28
+26.2
+Table 1. Main comparison under different view configurations. F, R, and T denote front, right, and top views. ACC, COV, and IR are
+percentages; MMD and JSD are scaled by 102, and CD by 103. Geometry metrics use compilable predictions. Drawing2CAD-Raster
+denotes the raster adaptation described in the supplementary material.
+yields 99.76% command accuracy and 98.67% exact pro-
+gram reconstruction, supporting the fidelity of the program-
+latent interface. Detailed results appear in the supplementary
+material.
+Under F+R+T, OrthoLatentCAD exceeds Hand2CAD by
+5.9 and 6.0 points in command and parameter accuracy, re-
+spectively. The largest command-specific gains occur on
+Arc, Circle, and Extrude, with improvements of 9.3–9.4 per-
+centage points. It also raises COV by 3.7 points, reduces
+Mean CD from 0.63 to 0.43, and lowers IR by 16.2 points.
+Together, higher procedural accuracy, better compiled ge-
+ometry, and lower IR demonstrate improved reconstruction
+fidelity and executability.
+Compared with Drawing2CAD-Raster under F+R+T, Or-
+thoLatentCAD improves command and parameter accuracy
+by 4.8 and 6.7 points and reduces IR by 10.2 points, while
+reducing Mean CD from 0.53 to 0.43.
+Performance also improves monotonically with additional
+views: from F to F+R to F+R+T, command accuracy in-
+creases from 85.2 to 87.3 to 89.0, Mean CD decreases from
+0.55 to 0.49 to 0.43, and IR falls from 34.6% to 30.8% to
+26.2%. OrthoLatentCAD outperforms Hand2CAD at each
+matched view count. It also improves procedural accuracy
+and validity over Drawing2CAD-Raster under F+R+T. The
+supplementary material provides a qualitative view-count
+comparison that illustrates this progressive recovery and the
+remaining local errors.
+Figure 5 compares reconstructed parts from the same or-
+thographic inputs. In the bracket example, OrthoLatentCAD
+recovers the side openings and rounded ends visible in the
+ground truth. The flange example also shows recovery of re-
+peated internal features, although their geometry still differs
+from the reference.
+5.3. Ablation Studies
+Table 2 evaluates four component controls and three propa-
+gation variants under F+R+T. In w/o OSL, canonical lifting
+is replaced by a linear projection into three generic grids;
+in w/o OMP, directional and shared-axis propagation is re-
+placed by plane-local residual MLPs; and in w/o PLA, token
+7
+
+
+Variant
+Views
+Procedural accuracy
+Distribution (valid)
+Instance CD (valid)
+Validity
+ACCcmd ↑
+ACCparam ↑
+Line↑
+Arc↑
+Circle↑
+Ext.↑
+COV↑
+MMD↓
+JSD↓
+Mean↓
+Median↓
+IR↓
+w/o OSL
+F+R+T
+85.0
+77.2
+87.0
+70.1
+72.6
+82.0
+81.9
+1.51
+3.49
+0.57
+0.37
+35.8
+w/o OMP
+F+R+T
+86.2
+78.4
+88.1
+71.8
+74.0
+83.5
+83.1
+1.45
+3.38
+0.53
+0.34
+32.9
+w/o PLA
+F+R+T
+84.6
+76.8
+86.8
+69.4
+72.1
+81.4
+81.3
+1.53
+3.52
+0.58
+0.38
+37.1
+w/o latent loss
+F+R+T
+86.5
+78.5
+88.4
+72.3
+74.6
+83.9
+83.8
+1.44
+3.35
+0.52
+0.33
+32.6
+Intra-plane only
+F+R+T
+87.3
+79.3
+89.5
+73.5
+76.4
+85.1
+84.8
+1.39
+3.27
+0.49
+0.32
+30.5
+Shared-axis only
+F+R+T
+86.8
+78.9
+89.0
+72.9
+75.8
+84.5
+84.1
+1.42
+3.32
+0.51
+0.34
+31.7
+Cross-attn exchange
+F+R+T
+88.0
+80.1
+90.3
+74.8
+77.5
+86.0
+85.4
+1.36
+3.21
+0.46
+0.30
+28.9
+OrthoLatentCAD
+F+R+T
+89.0
+81.0
+91.2
+76.5
+79.3
+87.4
+86.6
+1.31
+3.10
+0.43
+0.28
+26.2
+Table 2. Ablation on OrthoLatentCAD components. All variants use F+R+T. For the w/o OSL, w/o OMP, and w/o PLA controls, the
+named component is replaced by the protocol-matched alternative described in the text. Metric definitions and scales follow Table 1.
+pooling followed by a shared MLP produces a 64 × 512
+latent tensor, retaining the same frozen CAD-encoder target
+and decoder. w/o latent loss sets λz = 0 and trains the visual
+pathway only through sequence reconstruction. The remain-
+ing controls retain only intra-plane propagation, retain only
+shared-axis exchange, or replace shared-axis Mamba-2 with
+multi-head cross-attention.
+The cross-attention variant operates on the same paired
+shared-axis line tokens and retains the intra-plane branch.
+OSL and PLA have the largest effects: replacing them
+lowers command accuracy by 4.0 and 4.4 points and raises
+IR by 9.6 and 10.9 points, respectively; both replacements
+also worsen every compiled-geometry metric. Replacing
+OMP or removing latent supervision lowers command accu-
+racy by 2.8 or 2.5 points and raises IR by 6.7 or 6.4 points.
+Retaining only intra-plane or shared-axis propagation re-
+duces command accuracy by 1.7 or 2.2 percentage points,
+respectively, supporting the use of both paths. Replacing
+shared-axis Mamba-2 with cross-attention reduces command
+accuracy by 1.0 percentage point and increases IR by 2.7
+percentage points in the evaluated configuration.
+The PLA and latent-loss ablations support two comple-
+mentary choices: query-based mapping over the pooling–
+MLP alternative, and explicit latent supervision alongside
+command and parameter reconstruction.
+5.4. Real-Hand Evaluation
+Table 3 reports results on 1,000 held-out real three-view
+drawing sets, without training or fine-tuning on real draw-
+ings. Relative to the synthetic F+R+T test set, command
+and parameter accuracy decrease by 4.8 and 5.0 percentage
+points, Mean CD increases from 0.43 to 0.62, and IR rises
+by 13.6 percentage points, showing lower reconstruction
+accuracy and executability on the real drawing set. On real
+drawings, OrthoLatentCAD exceeds Drawing2CAD-Raster
+by 4.4 and 2.9 percentage points in command and parameter
+accuracy, respectively. It also reduces Mean CD from 0.72
+to 0.62 and IR from 43.5% to 39.8%. These results show
+that OrthoLatentCAD’s reconstruction advantage persists on
+the held-out real set.
+Model
+ACCcmd ↑
+ACCparam ↑
+CDvalid ↓
+IR↓
+DeepCAD
+62.3
+54.1
+0.95
+55.2
+Hand2CAD
+78.4
+69.7
+0.75
+48.7
+Drawing2CAD-Raster
+79.8
+73.1
+0.72
+43.5
+OrthoLatentCAD
+84.2
+76.0
+0.62
+39.8
+Table 3. Real hand-drawn evaluation. F+R+T results on 1,000
+held-out three-view drawing sets without real-set fine-tuning. ACC
+and IR are percentages; CD denotes mean CD over compilable
+predictions, scaled by 103 as in Table 1. Additional results are
+provided in the supplementary material.
+6. Limitations
+The current benchmark and model are limited to single-part
+sketch–extrude programs and assume labeled, approximately
+aligned front, right, and top views. They do not yet cover
+broader CAD grammars, assemblies, arbitrary perspective
+drawings, or unconstrained designer sketches. The real-hand
+evaluation measures reconstruction from drawings collected
+from CAD-trained participants under a controlled protocol.
+Finally, because sketch loops are defined by numerical argu-
+ments, small prediction errors may break endpoint closure or
+introduce invalid intersections, causing profile construction
+or extrusion to fail in FreeCAD. Future work will extend
+the program grammar and drawing conditions, diversify real-
+user evaluation, and incorporate constraint-aware decoding
+or kernel-guided repair.
+7. Conclusion
+We introduced the Hand2CAD benchmark for recover-
+ing executable CAD programs from freehand orthographic
+drawings. We also proposed OrthoLatentCAD to bridge
+coordinate-structured view evidence with the ordered latent
+interface of a fixed CAD decoder. Its canonical-plane lift-
+ing, shared-axis propagation, and program-latent alignment
+improve procedural accuracy, compiled geometry, and CAD-
+kernel validity over protocol-matched baselines. Additional
+views improve reconstruction, and the gains transfer to held-
+out real drawings without fine-tuning.
+8
+
+
+LLM Usage Statement
+OpenAI Codex was used solely for language editing and im-
+proving the clarity of the manuscript. The authors reviewed
+and approved all revisions.
+References
+[1] Md Ferdous Alam and Faez Ahmed.
+Gencad: Image-
+conditioned
+computer-aided
+design
+generation
+with
+transformer-based contrastive representation and diffusion
+priors. Transactions on Machine Learning Research, 2025. 1,
+2
+[2] Jorge D Camba, Pedro Company, and Ferran Naya. Sketch-
+based modeling in mechanical engineering design: Cur-
+rent status and opportunities. Computer-Aided Design, 150:
+103283, 2022. 3
+[3] Eric R. Chan, Connor Z. Lin, Matthew A. Chan, Koki Nagano,
+Boxiao Pan, Shalini De Mello, Orazio Gallo, Leonidas J.
+Guibas, Jonathan Tremblay, Sameh Khamis, Tero Karras, and
+Gordon Wetzstein. Efficient geometry-aware 3d generative
+adversarial networks. In Proceedings of the IEEE/CVF Con-
+ference on Computer Vision and Pattern Recognition, pages
+16123–16133, 2022. 3
+[4] Cheng Chen, Jiacheng Wei, Tianrun Chen, Chi Zhang, Xi-
+aofeng Yang, Shangzhan Zhang, Bingchen Yang, Chuan-
+Sheng Foo, Guosheng Lin, Qixing Huang, et al.
+Cad-
+crafter: Generating computer-aided design models from un-
+constrained images. In Proceedings of the Computer Vision
+and Pattern Recognition Conference, pages 11073–11082,
+2025. 1, 2, 3
+[5] Tianrun Chen, Chunan Yu, Yuanqi Hu, Jing Li, Tao Xu, Run-
+long Cao, Lanyun Zhu, Ying Zang, Yong Zhang, Zejian Li,
+et al. Img2cad: Conditioned 3-d cad model generation from
+single image with structured visual geometry. IEEE Transac-
+tions on Industrial Informatics, 2025. 1, 2
+[6] Yubo Cui, Zhiheng Li, Jiaqiang Wang, and Zheng Fang.
+Loma: Language-assisted semantic occupancy network via
+triplane mamba. arXiv preprint arXiv:2412.08388, 2025.
+Accepted by AAAI 2025. 3
+[7] Tri Dao and Albert Gu. Transformers are ssms: Generalized
+models and efficient algorithms through structured state space
+duality. In Proceedings of the 41st International Conference
+on Machine Learning, pages 10041–10071. PMLR, 2024. 3
+[8] Liyuan Deng, Yunpeng Bai, Yongkang Dai, Xiaoshui Huang,
+Hongping Gan, Dongshuo Huang, Hao Jiacheng, and Yilei
+Shi. Mamtiff-cad: Multi-scale latent diffusion with mamba+
+for complex parametric sequence. In Proceedings of the
+IEEE/CVF International Conference on Computer Vision,
+pages 10517–10526, 2025. 2
+[9] Elona Dupont, Kseniya Cherenkova, Dimitrios Mallis, Gleb
+Gusev, Anis Kacem, and Djamila Aouada. Transcad: A hier-
+archical transformer for cad sequence inference from point
+clouds. In European Conference on Computer Vision, pages
+19–36. Springer, 2024. 2
+[10] Mathias Eitz, James Hays, and Marc Alexa. How do humans
+sketch objects? ACM Transactions on graphics (TOG), 31(4):
+1–10, 2012. 3
+[11] Zhaopeng Feng, Chen Zhi, Xuhong Zhang, Zhengwen Feng,
+and Xinkui Zhao. Sov-cad: Stepwise orthographic views
+guided cad modeling sequence reconstruction. arXiv preprint
+arXiv:2607.04119, 2026. Accepted to ICME 2026. 3
+[12] FreeCAD Community. FreeCAD: Open source parametric
+3d cad modeler. https://www.freecad.org/, 2002–
+2025. 4
+[13] Rocco Furferi, Lapo Governi, Matteo Palai, Yary Volpe, et al.
+From 2d orthographic views to 3d pseudo-wireframe: An
+automatic procedure. International Journal of Computer
+Applications, 5:18–24, 2010. 3
+[14] Jie-Hui Gong, Gui-Fang Zhang, Hui Zhang, and Jia-Guang
+Sun. Reconstruction of 3d curvilinear wire-frame from three
+orthographic views. Computers & Graphics, 30(2):213–224,
+2006. 3
+[15] Albert Gu and Tri Dao.
+Mamba: Linear-time sequence
+modeling with selective state spaces.
+arXiv preprint
+arXiv:2312.00752, 2024. 3
+[16] Haoxiang Guo, Shilin Liu, Hao Pan, Yang Liu, Xin Tong,
+and Baining Guo. Complexgen: Cad reconstruction by b-rep
+chain complex generation. ACM Transactions on Graphics
+(TOG), 41(4):1–18, 2022. 2
+[17] Yicong Hong, Kai Zhang, Jiuxiang Gu, Sai Bi, Yang Zhou,
+Difan Liu, Feng Liu, Kalyan Sunkavalli, Trung Bui, and Hao
+Tan. Lrm: Large reconstruction model for single image to 3d.
+arXiv preprint arXiv:2311.04400, 2023. 3
+[18] Wentao Hu, Jia Zheng, Zixin Zhang, Xiaojun Yuan, Jian Yin,
+and Zihan Zhou. Plankassembly: Robust 3d reconstruction
+from three orthographic views with learnt shape programs. In
+Proceedings of the IEEE/CVF International Conference on
+Computer Vision, 2023. 1, 3
+[19] Aditya Joglekar, Amit Regmi, Kenji Shimada, and Levent Bu-
+rak Kara. Ortho2cad: 3d cad generation from orthographic
+drawings using vision language models.
+arXiv preprint
+arXiv:2607.08891, 2026. 1, 3
+[20] Mohammad Sadil Khan, Elona Dupont, Sk Aziz Ali, Kseniya
+Cherenkova, Anis Kacem, and Djamila Aouada. Cad-signet:
+Cad language inference from point clouds using layer-wise
+sketch instance guided attention.
+In Proceedings of the
+IEEE/CVF Conference on Computer Vision and Pattern
+Recognition, pages 4713–4722, 2024. 2
+[21] Sebastian Koch, Albert Matveev, Zhongshi Jiang, Francis
+Williams, Alexey Artemov, Evgeny Burnaev, Marc Alexa, De-
+nis Zorin, and Daniele Panozzo. Abc: A big cad model dataset
+for geometric deep learning. In Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition,
+pages 9601–9611, 2019. 4
+[22] Mu-Hsing Kuo. Reconstruction of quadric surface solids from
+three-view engineering drawings. Computer-Aided Design,
+30(7):517–527, 1998. 3
+[23] Joseph G Lambourne, Karl DD Willis, Pradeep Kumar Ja-
+yaraman, Aditya Sanghi, Peter Meltzer, and Hooman Shayani.
+Brepnet: A topological message passing system for solid mod-
+els. In Proceedings of the IEEE/CVF conference on computer
+vision and pattern recognition, pages 12773–12782, 2021. 2
+[24] Changjian Li, Hao Pan, Adrien Bousseau, and Niloy J. Mitra.
+Sketch2cad: Sequential cad modeling by sketching in context.
+9
+
+
+ACM Trans. Graph. (Proceedings of SIGGRAPH Asia 2020),
+39(6):164:1–164:14, 2020. 3
+[25] Changjian Li, Hao Pan, Adrien Bousseau, and Niloy J Mitra.
+Free2cad: Parsing freehand drawings into cad commands.
+ACM Transactions on Graphics (TOG), 41(4):1–16, 2022.
+[26] Chuanyang Li, Chuqi Han, Yanzhi Song, and Zhouwang Yang.
+Luban: Constructing hierarchical graphs for cad sketch gener-
+ation via transformer intermediate outputs. IEEE Transactions
+on Visualization and Computer Graphics, 32(3):2787–2797,
+2026. 3
+[27] Jiahao Li, Weijian Ma, Xueyang Li, Yunzhong Lou, Guichun
+Zhou, and Xiangdong Zhou. Cad-llama: leveraging large
+language models for computer-aided design parametric 3d
+model generation. In Proceedings of the Computer Vision and
+Pattern Recognition Conference, pages 18563–18573, 2025.
+1, 2
+[28] Mengfei Li, Xiaoxiao Long, Yixun Liang, Weiyu Li, Yuan
+Liu, Peng Li, Wenhan Luo, Wenping Wang, and Yike
+Guo. Multi-view large reconstruction model via geometry-
+aware positional encoding and attention.
+arXiv preprint
+arXiv:2406.07648, 2024. 3
+[29] Shufan Li, Harkanwar Singh, and Aditya Grover. Mamba-nd:
+Selective state space modeling for multi-dimensional data.
+arXiv preprint arXiv:2402.05892, 2024. 3
+[30] Xueyang Li, Yunzhong Lou, Yu Song, and Xiangdong Zhou.
+Mamba-cad: State space model for 3d computer-aided design
+generative modeling. In Proceedings of the AAAI Conference
+on Artificial Intelligence, pages 5013–5021, 2025. 1, 2, 3
+[31] Hod Lipson and Moshe Shpitalni. Optimization-based recon-
+struction of a 3d object from a single freehand line drawing.
+Computer-Aided Design, 28(8):651–663, 1996. 3
+[32] Shi-Xia Liu, Shi-Min Hu, Yu-Jian Chen, and Jia-Guang Sun.
+Reconstruction of curved solids from engineering drawings.
+Computer-Aided Design, 33(14):1059–1072, 2001. 3
+[33] Yujia Liu, Anton Obukhov, Jan Dirk Wegner, and Konrad
+Schindler. Point2cad: Reverse engineering cad models from
+3d point clouds. In Proceedings of the IEEE/CVF Conference
+on Computer Vision and Pattern Recognition, pages 3763–
+3772, 2024. 2
+[34] Yue Liu, Yunjie Tian, Yuzhong Zhao, Hongtian Yu, Lingxi
+Xie, Yaowei Wang, Qixiang Ye, Jianbin Jiao, and Yunfan
+Liu. Vmamba: Visual state space model. arXiv preprint
+arXiv:2401.10166, 2024. 3
+[35] Yiheng Lyu, Lian Xu, Coen Arrow, Mohammed Bennamoun,
+Farid Boussaid, and Girish Dwivedi. Hybrid transformer-
+mamba for weakly supervised volumetric medical segmenta-
+tion. arXiv preprint arXiv:2512.10353, 2025. 3
+[36] Ke Niu, Zhuofan Chen, Haiyang Yu, Yuwen Chen, Teng
+Fu, Mengyang Zhao, Bin Li, and Xiangyang Xue. Creft-
+cad: Boosting orthographic projection reasoning for cad via
+reinforcement fine-tuning. arXiv preprint arXiv:2506.00568,
+2025. 1, 3
+[37] Feiwei Qin, Shichao Lu, Junhao Hou, Changmiao Wang,
+Meie Fang, and Ligang Liu. Drawing2CAD: Sequence-to-
+sequence learning for cad generation from vector drawings.
+In Proceedings of the 33rd ACM International Conference on
+Multimedia, pages 10573–10582, 2025. 2, 3
+[38] Ari Seff, Yaniv Ovadia, Wenda Zhou, and Ryan P Adams.
+Sketchgraphs:
+A large-scale dataset for modeling rela-
+tional geometry in computer-aided design. arXiv preprint
+arXiv:2007.08506, 2020. 3
+[39] Yue Sun, Jituo Li, Ziqin Xu, Jialu Zhang, Xinqi Liu,
+Dongliang Zhang, and Guodong Lu. Sketch2seq: Recon-
+struct cad models from feature-based sketch segmentation.
+IEEE Transactions on Visualization and Computer Graphics,
+2025. 3
+[40] Shiyu Tan, Zixuan Zhao, Hao Gao, Zhiheng Chen, Xiaolong
+Yin, and Enya Shen. Img2cadseq: Image-to-cad generation
+via sequence-based diffusion. In ACM SIGGRAPH Confer-
+ence Papers, 2026. 3
+[41] Hanxiao Wang, Mingyang Zhao, Yiqun Wang, Weize Quan,
+and Dong-Ming Yan. Vq-cad: Computer-aided design model
+generation with vector quantized diffusion. Computer Aided
+Geometric Design, 111:102327, 2024. 2
+[42] Weidong Wang and Georges G Grinstein. A survey of 3d
+solid reconstruction from 2d projection line drawings. In
+Computer Graphics Forum, pages 137–158. Wiley Online
+Library, 1993. 3
+[43] Xilin Wang, Jia Zheng, Yuanchao Hu, Hao Zhu, Qian Yu,
+and Zihan Zhou. From 2d cad drawings to 3d parametric
+models: A vision-language approach. In Proceedings of the
+AAAI Conference on Artificial Intelligence, pages 7961–7969,
+2025. 1, 3
+[44] Rundi Wu, Chang Xiao, and Changxi Zheng. Deepcad: A
+deep generative network for computer-aided design models.
+In Proceedings of the IEEE/CVF International Conference
+on Computer Vision, pages 6772–6782, 2021. 1, 2, 4
+[45] Xiang Xu, Karl DD Willis, Joseph G Lambourne, Chin-
+Yi Cheng, Pradeep Kumar Jayaraman, and Yasutaka Fu-
+rukawa. Skexgen: Autoregressive generation of cad construc-
+tion sequences with disentangled codebooks. arXiv preprint
+arXiv:2207.04632, 2022. 2
+[46] Xiang Xu, Pradeep Kumar Jayaraman, Joseph G Lambourne,
+Karl DD Willis, and Yasutaka Furukawa. Hierarchical neural
+coding for controllable cad model generation. arXiv preprint
+arXiv:2307.00149, 2023. 1, 2
+[47] Xiang
+Xu,
+Joseph
+Lambourne,
+Pradeep
+Jayaraman,
+Zhengqing Wang, Karl Willis, and Yasutaka Furukawa. Brep-
+gen: A b-rep generative diffusion model with structured latent
+geometry. ACM Transactions on Graphics (TOG), 43(4):1–14,
+2024. 2
+[48] Mohsen Yavartanoo, Sangmin Hong, Reyhaneh Neshatavar,
+and Kyoung Mu Lee. Text2cad: Text to 3d cad generation via
+technical drawings. arXiv preprint arXiv:2411.06206, 2024.
+1, 2
+[49] Masakazu Yoshimura, Teruaki Hayashi, Yuki Hoshino, Wei-
+Yao Wang, and Takeshi Ohashi. Sf-mamba: Rethinking state
+space model for vision. arXiv preprint arXiv:2603.16423,
+2026. 3
+[50] Aijia Zhang, Weiqiang Jia, Qiang Zou, Yixiong Feng, Xiaoxi-
+ang Wei, and Ye Zhang. Diffusion-cad: Controllable diffusion
+model for generating computer-aided design models. IEEE
+Transactions on Visualization and Computer Graphics, 2025.
+2
+10
+
+
+[51] Zhanwei Zhang, Shizhao Sun, Wenxiao Wang, Deng Cai,
+and Jiang Bian. Flexcad: Unified and versatile controllable
+cad generation with fine-tuned large language models. arXiv
+preprint arXiv:2411.05823, 2024. 1, 2
+[52] Xiaolei Zhou, Chuangjie Fang, Jie Wu, Jingyi Yang, Boyi
+Lin, and Jianwei Zheng. Geofusion-cad: Structure-aware
+diffusion with geometric state space for parametric 3d design.
+arXiv preprint arXiv:2603.21978, 2026. Accepted to CVPR
+2026 Findings. 2, 3
+[53] Zheng Zhou, Zhe Li, Bo Yu, Lina Hu, Liang Dong, Zijian
+Yang, Xiaoli Liu, Ning Xu, Ziwei Wang, Yonghao Dang, and
+Jianqin Yin. Gaussiancad: Robust self-supervised cad recon-
+struction from three orthographic views using 3d gaussian
+splatting. arXiv preprint arXiv:2503.05161, 2025. 3
+[54] Lianghui Zhu, Bencheng Liao, Qian Zhang, Xinlong Wang,
+Wenyu Liu, and Xinggang Wang. Vision mamba: Efficient
+visual representation learning with bidirectional state space
+model. In Proceedings of the 41st International Conference
+on Machine Learning, pages 62429–62442. PMLR, 2024. 3
+11
+
+
+OrthoLatentCAD: Orthographic Spatial Latents for Hand-Drawn CAD Program
+Generation
+Supplementary Material
+1. Dataset Construction and Real-Hand Proto-
+col
+This section supplements the Hand2CAD benchmark
+overview in the main paper with details of the synthetic
+orthographic-drawing–CAD pipeline, the held-out real-hand
+collection protocol, and dataset statistics. These details sup-
+port benchmark reproduction and characterize the program-
+length distribution and command imbalance relevant to the
+evaluation.
+1.1. Synthetic Sketch–CAD Pairs
+We construct the synthetic portion of Hand2CAD from
+FeatureScript-based construction histories of public Onshape
+documents indexed by ABC [3]. Following the DeepCAD
+parsing protocol [6], we retain histories expressible by the
+sketch–extrude grammar and represent each as an executable
+command–argument sequence y = {(ct, at)}Ny
+t=1. Each se-
+quence is compiled into a solid with FreeCAD [1] and pro-
+jected into aligned front, right, and top views. Because
+both the solid and the projections originate from the same
+sequence, every drawing set remains paired with its exact
+executable target.
+The rendering pipeline converts each compiled solid into
+pencil-style orthographic views while preserving its exe-
+cutable CAD target. After kernel compilation, visible con-
+tour curves are extracted from each canonical view, normal-
+ized to a centered square canvas, and rasterized as rounded
+black strokes. Each view is rendered at 512 × 512 resolution
+with a default stroke width of 1.8 pixels before being resized
+for network input. When sketch-style augmentation is en-
+abled, we apply smooth local perturbations to the discretized
+contour points and introduce mild appearance variations
+to approximate stroke irregularity, pressure variation, and
+small contour deviations in hand-drawn references. Because
+these perturbations are applied after geometric projection,
+the resulting drawing remains anchored to the original CAD
+sequence.
+To ensure that every retained pair provides a valid learn-
+ing target, we apply quality control at both the program and
+view levels. We discard a sample if its command sequence
+cannot be compiled by the CAD kernel or falls outside the
+filtered sketch–extrude vocabulary, or if a projected view
+is empty, severely cropped, or extends beyond the image
+frame. After filtering, the synthetic benchmark contains
+215K paired sketch–CAD examples. We split the CAD
+source models, rather than their rendered or augmented vari-
+ants, into 80%/10%/10% training, validation, and test sub-
+sets, preventing samples derived from the same source model
+from crossing subsets.
+1.2. Real-Hand Evaluation Set
+The real-hand set evaluates cross-domain transfer under a
+source-disjoint protocol. We sample 1,000 distinct CAD
+programs without replacement from the held-out filtered test
+split and assign them evenly to 20 CAD-trained mechanical-
+design participants, with 50 drawing tasks per participant.
+For each task, the assigned program is compiled into a 3D
+solid and rendered as a reference from which the participant
+manually produces the corresponding front, right, and top
+views. This procedure yields 1,000 participant–part three-
+view drawing sets that are used exclusively for evaluation;
+no real drawings are used for training or fine-tuning. All
+participants provide informed consent for the research use,
+publication, and public release of their anonymized drawings,
+and the dataset contains no identifying participant informa-
+tion.
+1.3. Dataset Statistics
+Figure 3 summarizes the program-length distribution and
+command composition of the filtered synthetic benchmark.
+The raw token-sequence lengths are strongly right-skewed:
+most programs fall within the shortest ranges, while a sparse
+tail extends to 240 tokens, reflecting a smaller subset with
+longer construction histories. Lines account for 69.6% of
+commands, followed by arcs at 13.9%, circles at 11.4%, and
+extrusions at 5.0%. Together, these distributions show that
+Hand2CAD combines substantial command imbalance with
+a broad range of procedural complexity, requiring models
+to handle both frequent sketch primitives and relatively rare
+feature-level operations.
+2. CAD Program Representation
+All evaluated systems use the same DeepCAD-style pro-
+gram representation so that performance differences reflect
+their conditioning architectures rather than different output
+grammars. As summarized in Table 1, continuous CAD
+parameters are uniformly quantized into integer tokens in
+[11, 266], while values from 0 to 10 are used according to
+token type for padding, sequence initialization, sketch hier-
+archy, extrusion termination, Boolean-operation categories,
+and binary flags [2, 6]. This vocabulary and tokenization are
+shared by all evaluated methods.
+1
+
+
+Front
+Right
+Top
+3D Model
+Front
+Right
+Top
+3D Model
+Front
+Right
+3D Model
+Front
+Right
+Top
+3D Model
+Top
+Figure 1. Examples from the Hand2CAD benchmark: orthographic raster views and corresponding compiled 3D CAD models.
+2.1. Sketch Tokenization
+Each sketch is serialized as a four-level hierarchy comprising
+the sketch, sketch planes, loops, and curve segments. A
+sketch plane contains one or more closed loops, where each
+loop is represented either by a circle or by an ordered chain of
+connected line and arc segments. Curve geometry is encoded
+using discrete two-dimensional coordinate pairs (px, py) that
+specify endpoints or control points on the sketch plane.
+To preserve this hierarchy after flattening it into an au-
+toregressive sequence, we insert four structural markers:
+• bs: start of a sketch,
+• bf: start of a sketch plane,
+• bl: start of a loop,
+• bc: start of a curve.
+These markers make the boundaries between sketches,
+planes, loops, and curves explicit without requiring a sepa-
+rate hierarchical decoder.
+2.2. Extrusion Tokenization
+Each extrusion block specifies how a sketched profile is po-
+sitioned, scaled, swept, and combined with the current solid.
+In the global coordinate frame, its continuous parameters
+encode translation (τx, τy, τz), orientation (θ, ϕ, γ), sketch
+scale σ, and the forward and backward extrusion distances
+d+ and d−. The categorical token β specifies one of four
+Boolean roles: creating a new body, removing material, per-
+forming a union, or forming an intersection. The termination
+token ee marks the end of the extrusion block, and all con-
+tinuous parameters use the same quantization range as the
+sketch geometry.
+2.3. Sequence Assembly
+After tokenization, a complete CAD program is organized
+as an ordered sequence of ne sketch–extrude construction
+steps:
+C = (Cj)ne
+j=1,
+Cj = (tj,k)mj
+k=1,
+tj,k ∈T ,
+|T | = dt.
+Here, Cj contains the sketch hierarchy and extrusion param-
+eters of construction step j, mj is its token length, and T
+is the token vocabulary of size dt. The token ee terminates
+an individual extrusion block, whereas the end-of-sequence
+command terminates the complete CAD program. A cls
+token is prepended to initialize decoding, and pad tokens
+align variable-length programs within a batch. The end-of-
+2
+
+
+Front
+Right
+Top
+3D Model
+Front
+Right
+Top
+3D Model
+Front
+Right
+Top
+3D Model
+Front
+Right
+Top
+3D Model
+Figure 2. Representative real hand-drawn orthographic three-view samples used for cross-domain evaluation.
+(a) Sequence length distribution
+(b) Command-type composition
+Figure 3. Dataset statistics of Hand2CAD. (a) Distribution of token-sequence lengths. (b) Command-type composition.
+sequence symbol is predicted by the autoregressive com-
+mand head and therefore does not require a duplicate argu-
+ment ID in Table 1. Flattening the ordered construction steps
+yields the command–argument sequence y = {(ct, at)}Ny
+t=1
+used in the main paper.
+3. Implementation and Baseline Details
+3.1. CAD Sequence Autoencoder
+The CAD sequence autoencoder establishes the fixed-shape
+program-latent interface used by OrthoLatentCAD. Trained
+only on ground-truth CAD programs, it maps each variable-
+length command–argument sequence to a deterministic latent
+and reconstructs the same DeepCAD-style representation.
+It provides stable cross-modal supervision and a fixed exe-
+3
+
+
+Sequence Type
+Token Type
+Token Value
+Token Representation
+Description
+Sketch
+Sequence
+pad
+0
+(0, 0)
+Padding Token
+cls
+1
+(1, 0)
+Begin-of-Sequence Token
+bs
+2
+(2, 0)
+Start Sketch
+bf
+3
+(3, 0)
+Start Sketch Plane
+bl
+4
+(4, 0)
+Start Loop
+bc
+5
+(5, 0)
+Start Curve
+(px, py)
+[11...266]2
+(px, py)
+Coordinates
+α
+[11...266]
+(α, 0)
+Arc Parameter (Alpha)
+f
+{0, 1}
+(f, 0)
+Arc Parameter (Flip)
+r
+[11...266]
+(r, 0)
+Circle Parameter (Radius)
+Extrusion
+Sequence
+d+
+[11...266]
+(d+, 0)
+Extrusion Distance (Positive)
+d−
+[11...266]
+(d−, 0)
+Extrusion Distance (Negative)
+τx
+[11...266]
+(τx, 0)
+Translation (x)
+τy
+[11...266]
+(τy, 0)
+Translation (y)
+τz
+[11...266]
+(τz, 0)
+Translation (z)
+θ
+[11...266]
+(θ, 0)
+Orientation (Roll)
+ϕ
+[11...266]
+(ϕ, 0)
+Orientation (Pitch)
+γ
+[11...266]
+(γ, 0)
+Orientation (Yaw)
+σ
+[11...266]
+(σ, 0)
+Sketch Scaling Factor
+β
+{7, 8, 9, 10}
+(β, 0)
+Boolean Operation Type
+ee
+6
+(6, 0)
+End Extrusion
+Table 1. DeepCAD sequence representation used in our experiments. Continuous parameters are uniformly quantized into [11, 266].
+cutable decoder.
+For a program y of length Ny, the token embedding and
+Transformer sequence encoder produce contextual states
+Hy = Eseq(Emb(y)) ∈RNy×Cz.
+(1)
+Here, Cz is the program-latent width.
+To remove the
+dependence on sequence length, a learnable query bank
+B0 ∈RK×Cz compresses Hy into K ordered latent slots
+through Mb cross-attention layers:
+B(0) = B0,
+B(m+1) = CAcad
+m
+
+B(m); Hy, Hy
+
+,
+zy = LN
+
+B(Mb)
+∈RK×Cz.
+(2)
+Here, B(m) supplies the queries, while Hy supplies the keys
+and values. The autoregressive CAD decoder reconstructs
+the command–argument sequence from zy. Because the
+same K query indices are used for every program, zy pro-
+vides a consistent fixed-slot target for regression from the
+visual pathway. After Stage 1, the CAD encoder, decoder,
+and query bank B0 are frozen; PLA uses a frozen copy of
+B0 to anchor the ordered visual queries that predict the same
+latent interface.
+3.2. [
+Stage 1 Reconstruction Evaluation]Stage 1 Reconstruction
+Evaluation After training is complete, we evaluate the frozen
+Stage 1 CAD autoencoder on the full held-out Stage 1 test
+split. Each ground-truth program is used only as input to the
+CAD encoder, and the decoder then generates the complete
+command–argument sequence autoregressively from the re-
+sulting latent and the start token, without teacher-forcing
+prefixes. This diagnostic evaluates the reconstruction fidelity
+of the fixed program-latent interface. Neither a ground-
+truth CAD program nor its encoder latent is provided to the
+drawing-conditioned model during Stage 2 inference.
+Metrics.
+We follow the main paper for position-level com-
+mand accuracy (ACCcmd), parameter accuracy (ACCparam),
+per-command accuracy, and invalidity ratio (IR). ACCparam
+is computed over valid argument slots at positions where
+the command is correctly predicted. Line, Arc, Circle, and
+Extrude report the percentage of reference positions of each
+command type that are correctly classified. For stricter
+sequence-level evaluation, Exact Cmd. requires the complete
+command sequence, including EOS, to match the reference,
+whereas Exact Prog. additionally requires all valid quan-
+tized arguments to match. IR is the percentage of Stage 1
+4
+
+
+reconstructions that fail CAD-kernel execution over the full
+Stage 1 evaluation set. IRGT-valid measures the same recon-
+struction failure rate on the subset whose reference programs
+pass the kernel check.
+As shown in Table 2, the decoder retains at least 99.51%
+accuracy across all command types and exactly reconstructs
+98.67% of complete programs despite free-running genera-
+tion. Although the raw IR is 2.78%, only 0.18% of reference-
+valid programs become invalid after reconstruction. These
+results show that the frozen CAD autoencoder preserves
+CAD program information with high reconstruction fidelity
+under free-running decoding.
+3.3. OrthoLatentCAD Training
+Stage 2 trains the visual pathway to reproduce the decoder-
+compatible latent defined by the frozen CAD autoencoder.
+Each available orthographic view is encoded by a shared,
+frozen DINOv2 backbone [4]. Orthographic Spatial Lifting
+combines intermediate local evidence with deep global con-
+text on canonical planes, Orthographic Mamba Propagation
+exchanges evidence between cross-plane slices aligned at the
+same coordinate along their shared axis, and Program-Latent
+Alignment predicts ˆzy from queries anchored to the Stage 1
+bottleneck interface. The CAD encoder, CAD decoder, vi-
+sual backbone, and Stage 1 query bank remain fixed during
+this stage; OSL, OMP, PLA, and the visual query residual
+are trainable.
+Following DeepCAD [6], sequence reconstruction jointly
+supervises command types and their quantized arguments.
+For Nc valid command positions and Np argument slots per
+command, we separate the two decoder-visible terms:
+Lcmd = 1
+Nc
+Nc
+X
+i=1
+CE(ˆci, ci),
+Larg =
+1
+Ma
+Nc
+X
+i=1
+Np
+X
+j=1
+mi,j CE(ˆai,j, ai,j),
+Ma =
+Nc
+X
+i=1
+Np
+X
+j=1
+mi,j,
+(3)
+where CE(·, ·) is cross-entropy, ci and ai,j are target classes,
+and ˆci and ˆai,j are their predicted logit vectors.
+The
+command-dependent mask mi,j equals one only when ar-
+gument slot j is valid for command ci; padding commands
+and unused argument slots are excluded. The reconstruction
+objective is Lseq = Lcmd + 2Larg.
+At training epoch e, the visual latent is additionally
+aligned with the frozen CAD-encoder target:
+Llatent =
+1
+KCz
+∥ˆzy −sg(zy)∥2
+F ,
+L(e) = λz(e)Llatent + Lcmd + 2Larg.
+(4)
+Here, sg blocks gradients through the frozen CAD encoder.
+We use the fixed two-phase schedule
+λz(e) =
+(
+2.0,
+1 ≤e ≤5,
+0.5,
+e ≥6.
+(5)
+This schedule emphasizes latent alignment early and decoder-
+visible reconstruction thereafter, while the command and
+argument terms ensure that the predicted latent remains de-
+codable into the correct executable program.
+Both stages use the full synthetic training split and are
+optimized for 200 epochs with AdamW, weight decay 10−4,
+and cosine learning-rate decay. Stage 1 uses a batch size of
+1,024, a learning rate of 3 × 10−4, and a 2,000-step linear
+warm-up; the checkpoint with the lowest validation recon-
+struction loss is then frozen for Stage 2. Stage 2 is trained on
+two NVIDIA RTX A6000 GPUs with a per-GPU batch size
+of 96 (global batch size 192), a learning rate of 1.5 × 10−4,
+and a 667-step linear warm-up. Unless stated otherwise,
+all OrthoLatentCAD view protocols and ablations use this
+Stage 2 optimization schedule. The predefined λz(e) phase
+schedule is shared by all view protocols and ablations. For
+checkpoint selection, every validation epoch is scored with
+the fixed teacher-forced objective 0.5Llatent+Lcmd+2Larg;
+using the final latent weight keeps checkpoint scores com-
+parable across the Epoch 6 schedule change. All training
+examples are retained; CAD programs longer than 200 to-
+kens are truncated to this limit and terminated with an end-
+of-sequence token. Distribution metrics are averaged over
+repeated sampling evaluations as described in Section 4.2.
+During Stage 2, the front view is always retained, while
+the right and top views are independently retained with prob-
+ability 0.85; unavailable views are represented by learned
+mask tokens. The same trained OrthoLatentCAD model is
+evaluated under F, F+R, and F+R+T inputs, without retrain-
+ing for individual view configurations. Each input image is
+resized to 224 × 224; OSL reads the intermediate block-6
+and final block-12 features of a frozen DINOv2 ViT-B/14.
+OrthoLatentCAD uses 512-dimensional features, 16 × 16
+tri-plane grids, four OMP blocks, and 64 PLA queries. The
+CAD autoencoder comprises a 6-layer Transformer sequence
+encoder, a 2-layer cross-attention bottleneck with 64 CAD-
+latent queries, and a 6-layer autoregressive Transformer de-
+coder; all Transformer components use eight attention heads.
+The Stage 1 bottleneck queries and the visual residual ∆Q
+therefore have the same ordered 64 × 512 interface; ∆Q is
+initialized to zero.
+OrthoLatentCAD uses greedy autoregressive decoding
+at inference, without teacher forcing.
+Generation stops
+at the first end-of-sequence token or the 200-token limit.
+Drawing2CAD-Raster retains the original parallel command
+and argument prediction architecture. All predicted pro-
+grams use the shared CAD representation and are compiled
+5
+
+
+Setting
+Procedural accuracy
+Exact reconstruction
+Kernel validity
+ACCcmd ↑
+ACCparam ↑
+Line↑
+Arc↑
+Circle↑
+Extrude↑
+Exact Cmd.↑
+Exact Prog.↑
+IR↓
+IRGT-valid ↓
+Stage 1 (free-running)
+99.76
+99.89
+99.86
+99.51
+99.75
+99.59
+99.64
+98.67
+2.78
+0.18
+Table 2. Free-running Stage 1 reconstruction on held-out CAD programs. The decoder receives only the latent obtained by encoding
+each ground-truth program and generates autoregressively without teacher forcing. All values are percentages.
+through the same FreeCAD pipeline for geometric and va-
+lidity evaluation.
+3.4. Expanded Method Formulation
+This subsection makes the tensor flow underlying the main-
+paper equations explicit. The following equations expand its
+deterministic indexing and learned transformations without
+introducing components beyond the architecture defined in
+the main paper.
+The symbols πp,d, κp, Split, and Scatter denote deter-
+ministic indexing or rearrangement operations. Specifically,
+πp,d serializes plane p according to scan direction d, while
+π−1
+p,d restores the resulting sequence to its original plane coor-
+dinates. κp(a) returns the coordinate index along shared axis
+a for locations on plane p, so Sp[κp(a) = i, :] extracts the
+line indexed by coordinate i. After bidirectional Cross-plane
+Mamba-2 propagation, Splitpq removes the separator state
+and separates the remaining sequence into updates for planes
+p and q. Finally, Scatterp,a writes all coordinate-indexed
+line outputs associated with axis a back to their positions on
+plane p. In contrast to these deterministic operations, Projz
+is a learned slot-wise projection from the spatial feature
+width Cs to the CAD latent width Cz.
+Orthographic spatial lifting.
+Let P
+= {xy, yz, xz}
+denote the canonical planes, with the fixed assignments
+p(F) = xz, p(R) = yz, and p(T) = xy for the front,
+right, and top views. For an available view v ∈V, the frozen
+DINOv2 encoder exposes an intermediate feature grid F loc
+v
+and a deep feature grid F g
+v . Let Ωv denote the patch-grid do-
+main of view v. A learned view embedding ev and a learned
+two-dimensional positional-encoding grid Epos
+v
+are added to
+both streams. The local branch applies parallel spatial refine-
+ment with different dilation scales to preserve fine geometry,
+while the global branch pools the deep features and refines
+the resulting context tokens with a Transformer:
+Lv = Rloc(F loc
+v
++ Epos
+v
++ ev),
+Gv = Rglobal(Pool(F g
+v + Epos
+v
++ ev)) .
+(6)
+OSL then uses global-to-local cross-attention and a gated
+residual to inject the global context into every local position:
+Hv = Fuse(Lv, Gv) ∈RHs×Ws×Cs.
+(7)
+Here, Hs, Ws, and Cs denote grid height, grid width, and
+feature width. The fusion operator supplies context for local
+evidence without discarding its spatial layout. Let Ωp denote
+the grid domain of canonical plane p. The deterministic
+mapping τv : Ωv →Ωp(v) reorients the fused grid onto its
+assigned canonical plane rather than learning a geometric un-
+projection. Shared-axis exchange uses a common coordinate
+convention across the canonical planes: the same index xi
+in the xy and xz planes denotes the same coordinate along
+the shared x axis, with analogous correspondences for y and
+z. The initial plane feature is
+S(0)
+p
+=
+(
+τv(Hv),
+p = p(v), v ∈V,
+mp,
+p /∈p(V),
+(8)
+where p(V) = {p(v) | v ∈V} and the learned token mp ∈
+RCs is broadcast across an unavailable plane. Stacking the
+three plane tensors gives
+S(0) = Stack
+p∈P S(0)
+p
+∈R3×Hs×Ws×Cs.
+(9)
+The resulting tri-plane state combines local geometric detail,
+global visual context, explicit view identity, and canonical
+coordinates before any cross-plane propagation.
+Intra-plane and shared-axis propagation.
+Let N =
+HsWs and D = {→, ←, ↓, ↑}. For plane p and scan di-
+rection d, the permutation πp,d converts the plane into a
+length-N sequence, and its inverse restores the processed
+sequence to the original plane coordinates:
+X(ℓ)
+p,d = πp,d(S(ℓ)
+p ) + ep + ed ∈RN×Cs,
+¯S(ℓ)
+p,d = π−1
+p,d
+
+M(ℓ)
+in (X(ℓ)
+p,d)
+
+.
+(10)
+Here, ep and ed are learned plane and scan-direction em-
+beddings. The four passes differ in scan order and direction
+identity; after inverse permutation, all outputs share the same
+plane coordinates. Cross-plane propagation follows the three
+known shared-axis relations
+A = {(xy, xz, x), (xy, yz, y), (xz, yz, z)}.
+(11)
+For a relation (p, q, a) ∈A, let na denote the number of
+discrete coordinates along shared axis a. OMP extracts the
+two slices anchored at each identical coordinate i:
+La,i
+p
+= S(ℓ)
+p [κp(a) = i, :],
+La,i
+q
+= S(ℓ)
+q [κq(a) = i, :].
+(12)
+6
+
+
+Thus, xy/xz pairs share xi, xy/yz pairs share yi, and
+xz/yz pairs share zi. Learned plane, axis, and propagation-
+direction embeddings identify the role of each token in the
+paired sequence. The paired sequence is
+¯La,i
+p
+= La,i
+p
++ ep + ea + ep→q,
+¯La,i
+q
+= La,i
+q
++ eq + ea + eq→p,
+sa,i
+pq = [¯La,i
+p ∥esep
+pq ∥¯La,i
+q ].
+(13)
+Bidirectional Cross-plane Mamba-2 propagates information
+through this paired sequence. After removing the separator
+state, the output is divided into updates for the two planes:
+[eLa,i
+p ∥eLa,i
+q ] = Splitpq
+
+B(ℓ)
+cross(sa,i
+pq )
+
+.
+(14)
+For each plane p, let Ap
+=
+{a
+|
+∃q, (p, q, a)
+∈
+A or (q, p, a) ∈A} denote its incident axes. The coordinate-
+indexed outputs are written back to a full-plane tensor and
+averaged across these axes:
+∆S(ℓ)
+p,a = Scatterp,a
+
+{eLa,i
+p }na
+i=1
+
+,
+∆S(ℓ)
+p
+=
+1
+|Ap|
+X
+a∈Ap
+∆S(ℓ)
+p,a,
+|Ap| = 2.
+(15)
+Mean aggregation keeps the magnitude of the cross-plane
+update independent of the number of incident axes and in-
+troduces no additional learned fusion module. Finally, the
+original plane state, the four restored intra-plane features,
+and the averaged cross-plane update are fused by a residual
+projection ϕp : R6Cs →RCs with a learned LayerScale
+vector γ(ℓ)
+p :
+S(ℓ+1)
+p
+= S(ℓ)
+p
++ γ(ℓ)
+p
+⊙ϕp
+
+[S(ℓ)
+p ∥Concat
+d∈D
+¯S(ℓ)
+p,d∥∆S(ℓ)
+p ]
+
+.
+(16)
+After L blocks, the propagated spatial field is S(L) =
+OMP(S(0)).
+Program-latent alignment.
+After L OMP blocks, the
+three propagated planes are flattened into a spatial mem-
+ory
+U = vec(S(L)) ∈RM×Cs,
+M = 3HsWs.
+(17)
+PLA initializes its ordered visual queries from the frozen
+Stage 1 bottleneck interface:
+Q(0) = sg(B0) + ∆Q,
+∆Qinit = 0.
+(18)
+Because Cs = Cz, the frozen Stage 1 query bank and the
+visual residual share the same width. Here, sg(B0) preserves
+the Stage 1 query order, while the zero-initialized residual
+∆Q ∈RK×Cs adapts that interface to visual evidence. For
+one attention head in layer j, the query-to-spatial attention is
+Aj = softmax
+ 
+(Q(j)W j
+Q)(UW j
+K)⊤
+√dh
+!
+(UW j
+V ).
+(19)
+Here, W j
+Q, W j
+K, and W j
+V are the learned query, key, and
+value projections for the illustrated head, dh is its query/key
+width, and softmax is evaluated over the M memory po-
+sitions. The outputs from all heads are concatenated and
+processed by the standard output projection, residual con-
+nection, and feed-forward update, which we denote by
+Q(j+1) = CAj(Q(j); U),
+j ∈{0, 1}.
+(20)
+After two cross-attention layers, the learned projection Projz
+converts the query states to the CAD latent width:
+ˆzy = Projz(Q(2)) ∈RK×Cz.
+(21)
+The residual ∆Q is shared across samples and learned jointly
+with OSL, OMP, and the remaining PLA parameters; B0
+remains frozen. Because ˆzy has the same ordered shape as
+the frozen target zy, the two representations can be aligned
+directly with the slot-wise latent loss. This anchoring reduces
+the burden of learning visual-to-latent slot correspondence,
+but it does not impose or guarantee a fixed semantic label
+for every slot.
+Two-stage optimization and inference.
+Stage 1 jointly
+trains the CAD encoder, including B0, and the decoder using
+the sequence-reconstruction objective:
+(θ∗
+E, θ∗
+D) = arg min
+θE,θD Ey
+
+Lseq
+ ℓy(θE, θD), y
+
+,
+ℓy(θE, θD) := (DθD(EθE(y); y<t))Ny
+t=1 .
+(22)
+Here, y<t denotes the ground-truth prefix used for teacher-
+forced autoregressive decoding. After Stage 1, Eθ∗
+E, Dθ∗
+D,
+and the learned bottleneck queries B0 are frozen.
+For compactness, let the complete visual pathway be
+GΘvis(IV) = PLA(OMP(OSL({Eimg(Iv)}v∈V))) , (23)
+where Θvis contains the local/global lifting branches, view
+embeddings and mask tokens, OMP blocks, residual queries
+∆Q, cross-attention layers, and projection Projz. The DI-
+NOv2 backbone Eimg remains frozen. Stage 2 predicts
+ˆzy = GΘvis(IV) and uses the fixed CAD-encoder tar-
+get zy = Eθ∗
+E(y). Writing the teacher-forced logits as
+ˆℓy =
+ Dθ∗
+D(ˆzy; y<t)
+Ny
+t=1, the training objective at epoch
+e is
+Θ∗
+vis = arg min
+Θvis E(IV,y)
+"
+λz(e)
+KCz
+∥ˆzy −sg(zy)∥2
+F
++ Lcmd(ˆℓy, y) + 2Larg(ˆℓy, y)
+#
+.
+(24)
+7
+
+
+At inference, the CAD encoder and teacher-forcing prefixes
+are removed, so final program evaluation is free-running
+rather than teacher-forced. The predicted latent is decoded
+autoregressively as
+ˆy = ARDecodeDθ∗
+D
+ GΘ∗
+vis(IV)
+
+.
+(25)
+Thus, inference follows the direct path IV →OSL →
+OMP →PLA →ˆzy →ˆy.
+3.5. Protocol-Matched Baselines
+We compare OrthoLatentCAD with three visual baselines
+under the same orthographic-input and CAD-output proto-
+col. The adapted DeepCAD baseline replaces its original
+unconditional latent generator with a view-conditioned map-
+per: DINOv2 descriptors from the available orthographic
+views are pooled and mapped to the latent interface of a
+DeepCAD-style decoder. The Hand2CAD baseline instead
+concatenates the multi-view visual tokens and directly con-
+ditions the CAD sequence decoder, without canonical plane
+lifting, orthographic latent propagation, or supervision from
+the frozen CAD-autoencoder latent. The adapted DeepCAD
+decoder is first obtained by training the DeepCAD autoen-
+coder on the same synthetic program split; the decoder is
+then frozen while the view-conditioned mapper is optimized.
+The Hand2CAD visual conditioner and CAD sequence de-
+coder are instead trained jointly end to end from drawing
+inputs to target sequences.
+All methods use the same source-model split, command
+vocabulary, quantized argument representation, maximum
+decoding length, and FreeCAD compilation protocol; when-
+ever methods are compared at a given view count, they re-
+ceive the same available views. The comparison therefore
+changes how orthographic evidence is organized and deliv-
+ered to the decoder while keeping the output grammar and
+evaluation procedure fixed. Methods that retain different
+input modalities, output languages, or additional supervision
+are discussed as related systems; the raster adaptation be-
+low brings Drawing2CAD into the orthographic-input and
+CAD-output setting.
+3.6. Drawing2CAD Raster Adaptation
+Drawing2CAD-Raster adapts Drawing2CAD [5] to front,
+right, and top raster drawings. A frozen DINOv2 ViT-B/14
+extracts patch features from each 224×224 view. A trainable
+projection maps these features to the Drawing2CAD encoder
+width, and view and spatial position encodings are added
+before the view sequences are concatenated. The resulting
+tokens replace the SVG primitive embeddings at the input of
+the original Transformer encoder.
+We retain Drawing2CAD’s latent bottleneck, separate
+command and argument decoders, command-guided param-
+eter generation, and soft-target parameter loss. The input
+adapter and CAD prediction modules are trained on the
+common synthetic split while DINOv2 remains frozen. Eval-
+uation uses the same available views, CAD command vo-
+cabulary, quantized arguments, maximum output length, and
+compilation pipeline as the other methods.
+Following the original Drawing2CAD training protocol,
+we train with Adam for 200 epochs using a batch size of
+256 and a learning rate of 0.001. The learning rate increases
+linearly during the first 2,000 steps. Transformer dropout is
+set to 0.1, and the gradient clipping threshold is 1.0.
+3.7. Ablation Variant Definitions
+All ablations retain the full model’s data split, decoder, out-
+put grammar, training schedule, and evaluation protocol,
+changing only the component stated below. In w/o OSL,
+the fixed front/right/top-to-xz/yz/xy placement is replaced
+by a linear projection of the concatenated visual tokens
+into three generic feature grids with the same shape as the
+canonical planes; OMP and PLA are unchanged. In w/o
+OMP, OSL is retained, but the directional and shared-axis
+Mamba-2 updates are replaced by local residual MLP blocks
+applied independently to the lifted plane tokens. In w/o
+PLA, OSL and OMP are retained, while PLA is replaced
+by a pooling-based MLP adapter. The propagated spatial
+memory U ∈R768×512 is pooled to 64 tokens. A shared
+MLP is then applied independently to each token to predict
+ˆzy ∈R64×512. This adapter uses neither inherited program
+queries nor query-to-spatial cross-attention. The predicted
+latent is supervised by the same frozen CAD-encoder target
+and decoded by the same frozen CAD decoder. The latent-
+loss weight schedule, sequence reconstruction objective, and
+remaining training settings are unchanged.
+The remaining controls isolate the propagation operator
+and latent supervision. Intra-plane only disables shared-axis
+exchange while retaining the four directional scans within
+each plane; shared-axis only removes the intra-plane scans
+and retains bidirectional Mamba-2 exchange along the paired
+x, y, and z axes. Cross-attention exchange uses the same
+paired shared-axis line tokens as the full model but replaces
+their bidirectional Mamba-2 update with multi-head cross-
+attention, while leaving the intra-plane branch unchanged.
+Finally, w/o latent loss sets λz = 0, so the visual pathway is
+trained only through sequence reconstruction by the frozen
+decoder.
+3.8. DeepCAD Latent Conditioning
+The adapted DeepCAD baseline preserves the DeepCAD-
+style latent-to-sequence decoder but replaces its uncondi-
+tional latent prior with a view-conditioned mapper. For each
+available view v ∈V, a pooled DINOv2 descriptor is com-
+puted as
+gv = Pool(Eimg(Iv)) ∈RCs,
+v ∈V.
+(26)
+8
+
+
+The descriptors are averaged over the available views:
+gV = 1
+|V|
+X
+v∈V
+gv.
+(27)
+A lightweight MLP then maps the result to the decoder’s
+latent interface:
+zbase = Gcond(gV) ∈RK×Cz.
+(28)
+The same mapper is used for all view counts, and the fixed
+DeepCAD decoder generates the CAD command–argument
+sequence from zbase. This construction provides a controlled
+visual adaptation of DeepCAD but does not retain view-
+specific layouts or explicitly model canonical planes, shared
+axes, or program-query alignment.
+4. Evaluation Protocol Details
+The main paper summarizes the common evaluation setting;
+here we specify the counting rules, tolerance, and treatment
+of invalid programs used for every method.
+4.1. Procedural Accuracy and Validity
+Let N be the number of aligned, non-padding command
+positions across the full test split. Command accuracy is
+ACCcmd = 1
+N
+N
+X
+i=1
+⊮[ˆci = ci].
+(29)
+The Line, Arc, Circle, and Ext. columns apply the same
+exact command-match test only to positions whose target
+belongs to the corresponding command type. Sequences
+are aligned position-wise through the target end-of-sequence
+command. If a prediction terminates early, the remaining
+non-padding target positions are treated as command mis-
+matches; if it runs longer, it is truncated to the target length.
+Premature or missing end-of-sequence decisions therefore
+reduce ACCcmd without changing its target-defined denom-
+inator.
+Parameter accuracy follows the DeepCAD rule and is
+evaluated only when the command type is predicted cor-
+rectly. Let mi,j ∈{0, 1} indicate whether argument slot
+j is active for target command ci, χi = ⊮[ˆci = ci], and
+ri,j indicate agreement under the argument-type rule: quan-
+tized geometric values use the fixed DeepCAD tolerance
+δ, whereas categorical values require exact equality. The
+reported score is
+ACCparam =
+P
+i,j mi,jχiri,j
+P
+i,j mi,jχi
+.
+(30)
+The tolerance and argument-type rules are fixed for all meth-
+ods and are not tuned per model. Because its denominator
+contains active argument slots only at command-matched po-
+sitions, ACCparam measures parameter quality conditional
+on correct command prediction rather than end-to-end se-
+quence accuracy; it is therefore interpreted together with
+ACCcmd.
+Let S be the total number of programs in the full test
+split and ks = 1 if FreeCAD executes program s into
+a valid solid and ks = 0 otherwise. The Invalid Ratio
+is 100S−1 PS
+s=1(1 −ks). Kernel failure can arise from
+inconsistent command order, invalid parameters, Boolean-
+operation failure, or a numerically invalid sketch loop even
+when individual tokens appear plausible. Invalid predictions
+contribute to IR but not to point-cloud metrics because they
+provide no solid from which a surface can be sampled.
+4.2. Geometry Metrics
+We follow the DeepCAD evaluation framework [6] to mea-
+sure paired reconstruction fidelity and agreement between
+shape distributions. For point clouds A and B, the bidirec-
+tional squared Chamfer distance is
+dCD(A, B) = 1
+|A|
+X
+a∈A
+min
+b∈B ∥a −b∥2
+2
++ 1
+|B|
+X
+b∈B
+min
+a∈A ∥b −a∥2
+2.
+(31)
+Paired reconstruction.
+For method m, let Jm contain
+the test indices with compilable predictions.
+For each
+i ∈Jm, Pi and Qi denote surface point clouds from the
+predicted solid and its corresponding target, processed under
+the reconstruction-evaluation protocol. Each paired point
+cloud contains 3,000 sampled surface points. Mean CD and
+Median CD are the mean and median of dCD(Pi, Qi) over
+Jm. They measure geometric fidelity conditioned on a com-
+pilable output and are interpreted together with IR over the
+full test split.
+Shape distributions.
+COV, MMD, and JSD use generated
+and reference sets sampled separately for each evaluation
+round. For method m and round t, let G(t)
+m = {Uj}Ngen
+j=1
+be sampled from the pool of compilable predictions and
+R(t)
+m = {Vk}Nref
+k=1 from the test reference pool. Each point
+cloud is normalized by its maximum absolute coordinate
+before distribution evaluation. MMD measures the distance
+from each reference shape to its nearest generated shape:
+MMD(t)
+m =
+1
+Nref
+Nref
+X
+k=1
+min
+1≤j≤Ngen dCD(Uj, Vk).
+(32)
+9
+
+
+Coverage measures the fraction of reference shapes selected
+as the nearest neighbor of at least one generated shape:
+N (t)
+m =
+
+arg
+min
+1≤k≤Nref dCD(Uj, Vk)
+Ngen
+j=1
+,
+COV(t)
+m = |N (t)
+m |/Nref.
+(33)
+For voxel-occupancy distributions pG and pR, JSD is
+JSD(t)
+m = 1
+2DKL(pG∥u) + 1
+2DKL(pR∥u),
+u = 1
+2(pG + pR),
+(34)
+where the occupancy distributions are formed on the same
+voxel grid and logarithms use base two. The reported dis-
+tribution metrics are arithmetic means over T evaluation
+rounds using the fixed prediction pool.
+The sampling and metric settings are shared across Ortho-
+LatentCAD, DeepCAD, Hand2CAD, Drawing2CAD-Raster,
+and all ablations. Tables report COV as a percentage, MMD
+and JSD multiplied by 102, and Mean and Median CD mul-
+tiplied by 103.
+4.3. Full Real-Hand Metrics
+Table 3 reports the full metric set for the 1,000 real
+participant–part orthographic three-view drawing sets sum-
+marized in the main paper. The evaluation uses F+R+T
+inputs without training or fine-tuning on the real drawing
+set; ACC and IR include all 1,000 examples, while geom-
+etry metrics follow the compilable-output definition above.
+On real drawings, OrthoLatentCAD improves COV by 3.5
+percentage points over Drawing2CAD-Raster and reduces
+MMD from 1.62 to 1.48 and Median CD from 0.45 to 0.40.
+5. Responsible Use and Deployment Considera-
+tions
+OrthoLatentCAD is intended to provide an editable first-pass
+CAD initialization from orthographic drawing references,
+particularly during early mechanical and product-design ex-
+ploration. It is not an autonomous replacement for expert
+CAD modeling: kernel compilation establishes executability,
+but does not guarantee dimensional accuracy, design intent,
+manufacturability, or fitness for use.
+The principal deployment risk is therefore over-reliance
+on a plausible or compilable output. Before downstream
+simulation, manufacturing, or safety-critical use, a designer
+should verify the recovered dimensions and constraints, in-
+spect the construction history, rerun CAD-kernel checks, and
+correct any geometric or procedural errors.
+6. View Availability and Boundary Case
+This section examines the effect of view availability on re-
+construction in a real-hand boundary case.
+Figure 4 separates improvement from residual error as
+views are added. The front view alone underdetermines the
+part; adding the right view recovers most of its elongated
+structure, and the top view further constrains the layout.
+Nevertheless, the local cylinder–body junction remains inac-
+curate, showing that additional projections reduce ambiguity
+but do not enforce exact sketch connectivity or dimensional
+constraints. This failure is consistent with the numerical loop
+and local-constraint limitations discussed in the main paper
+and motivates constraint-aware decoding and kernel-guided
+repair.
+10
+
+
+Model
+Procedural accuracy
+Distribution (valid)
+Instance CD (valid)
+Validity
+ACCcmd ↑
+ACCparam ↑
+Line↑
+Arc↑
+Circle↑
+Ext.↑
+COV↑
+MMD↓
+JSD↓
+Mean↓
+Median↓
+IR↓
+DeepCAD
+62.3
+54.1
+66.0
+46.8
+49.5
+59.2
+72.4
+2.05
+4.88
+0.95
+0.64
+55.2
+Hand2CAD
+78.4
+69.7
+82.0
+61.6
+65.3
+72.9
+80.7
+1.72
+4.12
+0.75
+0.49
+48.7
+Drawing2CAD-Raster
+79.8
+73.1
+84.6
+63.2
+69.1
+78.4
+82.3
+1.62
+3.99
+0.72
+0.45
+43.5
+OrthoLatentCAD
+84.2
+76.0
+87.5
+70.4
+73.1
+80.6
+85.8
+1.48
+3.76
+0.62
+0.40
+39.8
+Table 3. Full metrics for the 1,000 real participant–part three-view drawing sets. Results use F+R+T inputs without real-set fine-tuning.
+ACC and IR include all examples; geometry metrics use compilable predictions. ACC, COV, and IR are percentages; MMD and JSD are
+scaled by 102, and CD is scaled by 103.
+Front
+Right
+Top
+1x
+2x
+3x
+Ours
+GT
+Figure 4. Effect of view availability in a real-hand boundary case. The 1x, 2x, and 3x rows use F, F+R, and F+R+T, respectively. Additional
+views recover the global fork-and-cylinder structure, but the red circles mark a local cylinder–body junction that remains inaccurate.
+11
+
+
+References
+[1] FreeCAD Community. FreeCAD: Open source parametric 3d
+cad modeler. https://www.freecad.org/, 2002–2025.
+1
+[2] Mohammad Sadil Khan, Elona Dupont, Sk Aziz Ali, Kseniya
+Cherenkova, Anis Kacem, and Djamila Aouada. Cad-signet:
+Cad language inference from point clouds using layer-wise
+sketch instance guided attention.
+In Proceedings of the
+IEEE/CVF Conference on Computer Vision and Pattern Recog-
+nition, pages 4713–4722, 2024. 1
+[3] Sebastian Koch, Albert Matveev, Zhongshi Jiang, Francis
+Williams, Alexey Artemov, Evgeny Burnaev, Marc Alexa,
+Denis Zorin, and Daniele Panozzo. Abc: A big cad model
+dataset for geometric deep learning. In Proceedings of the
+IEEE/CVF Conference on Computer Vision and Pattern Recog-
+nition, pages 9601–9611, 2019. 1
+[4] Maxime Oquab, Timoth´ee Darcet, Th´eo Moutakanni, Huy Vo,
+Marc Szafraniec, Vasil Khalidov, Pierre Fernandez, Daniel
+Haziza, Francisco Massa, Alaaeldin El-Nouby, Mahmoud Ass-
+ran, Nicolas Ballas, Wojciech Galuba, Russell Howes, Po-Yao
+Huang, Shang-Wen Li, Ishan Misra, Michael Rabbat, Vasu
+Sharma, Gabriel Synnaeve, Hu Xu, Herv´e J´egou, Julien Mairal,
+Patrick Labatut, Armand Joulin, and Piotr Bojanowski. Di-
+nov2: Learning robust visual features without supervision.
+Transactions on Machine Learning Research, 2023. 5
+[5] Feiwei Qin, Shichao Lu, Junhao Hou, Changmiao Wang, Meie
+Fang, and Ligang Liu. Drawing2CAD: Sequence-to-sequence
+learning for cad generation from vector drawings. In Proceed-
+ings of the 33rd ACM International Conference on Multimedia,
+pages 10573–10582, 2025. 8
+[6] Rundi Wu, Chang Xiao, and Changxi Zheng. Deepcad: A
+deep generative network for computer-aided design models.
+In Proceedings of the IEEE/CVF International Conference on
+Computer Vision, pages 6772–6782, 2021. 1, 5, 9
+12

@@ -1,0 +1,1955 @@
+GOPR-CAD: Graph-of-Operations Progressive Reasoning for CAD Generation
+Yitian Pang∗1, Yifan Li∗2, Xiaowei Yue2†, Li Zheng2
+1Department of Automation, Tsinghua University
+2Department of Industrial Engineering, Tsinghua University
+30 Shuangqing Road, Haidian District, Beijing 100084, China
+pangyt23@mails.tsinghua.edu.cn, lyf21@mails.tsinghua.edu.cn
+yuex@tsinghua.edu.cn, lzheng@mail.tsinghua.edu.cn
+Abstract
+Generating accurate CAD models requires substantial engi-
+neering expertise and careful control of geometry, topology,
+and mechanical constraints. Text-to-CAD aims to simplify this
+process, but current LLM-based methods often generate CAD
+programs directly. Language models remain unreliable when
+producing long code while coordinating coupled geometric,
+topological, and dimensional constraints. Consequently, ex-
+ecutable programs may still produce structurally incorrect
+models, which execution rate and rendered appearance may
+fail to reveal. To address these limitations, we propose GOPR-
+CAD, an agentic Text-to-CAD pipeline based on Graph-of-
+Operations Progressive Reasoning. A language model acts
+as a decision agent over encapsulated CAD operations and
+progressively constructs an executable operation graph, which
+a deterministic compiler converts into the final CAD model.
+This separation requires no additional training and supports
+different language models. To evaluate structural fidelity, we
+construct MHCAD, a benchmark of 300 standard mechanical
+part requirements derived from Machinery’s Handbook. Their
+explicit structures enable reference-free STEP/B-rep evalua-
+tion. GOPR-CAD achieves 82.7% Structural Yield on MH-
+CAD, and 87.2% Structural Yield on an external CADPrompt
+subset.
+Introduction
+Computer-aided design (CAD) models are fundamental to
+mechanical design, manufacturing, and engineering analy-
+sis. Compared with rendered images and polygonal meshes,
+CAD models encode exact geometry within an explicit topo-
+logical structure and retain an editable construction history.
+This representation supports reliable downstream processing
+throughout the engineering workflow. A useful CAD model
+must therefore go beyond a recognizable shape. It must be
+geometrically precise, topologically valid, and editable as an
+engineering artifact.
+Recent research has increasingly automated CAD con-
+struction from geometric observations and large CAD col-
+lections. Reconstruction methods recover analytic geometry
+from point clouds, then assemble it into a valid topological
+structure (Liu et al. 2024). Sequence models learn ordered
+construction histories built from sketches followed by feature
+∗These authors contributed equally.
+†Corresponding author.
+operations (Wu, Xiao, and Zheng 2021; Willis et al. 2021; Xu
+et al. 2022). Other methods directly synthesize native bound-
+ary representations or parametric surfaces (Xu et al. 2024;
+Usama et al. 2026). These advances have improved geometric
+recovery and made editable CAD generation more practical.
+Most still require geometric input or prior CAD examples,
+leaving users to translate design intent into specialized rep-
+resentations. A more accessible interface should allow the
+intended model to be described directly in natural language.
+Text-to-CAD provides such an interface by translating nat-
+ural language requirements into editable CAD models. It
+simplifies the modeling process by allowing users to express
+design intent without mastering specialized CAD commands.
+Existing methods map language to parametric command
+sequences or structured CAD representations (Khan et al.
+2024; Wang et al. 2025a,b; Usama et al. 2026). More recent
+work connects large language models (LLMs) with script-
+able interfaces such as CadQuery, using executable programs
+to bridge language understanding and parametric modeling
+(Xie and Ju 2025; Guan et al. 2026; Alrashedy et al. 2025).
+These programs can be executed by mature CAD kernels
+and remain available for subsequent editing. Together, these
+advances make natural language a practical interface for cre-
+ating parametric CAD models.
+However, direct program generation remains unreliable for
+complex mechanical parts, as an LLM must preserve geomet-
+ric, topological, and dimensional constraints throughout a
+long sequence of dependent instructions. Errors introduced
+early can propagate through later construction, while the
+CAD kernel may still accept the resulting program and export
+a valid solid that does not satisfy the requirement. Existing
+evaluation protocols often fail to expose this gap. Execution-
+based metrics verify artifact validity, while rendered views
+may miss errors in internal structure. Comparison with a sin-
+gle reference is also restrictive, as the same requirement can
+admit different valid constructions. Reliable Text-to-CAD
+therefore requires a more dependable construction process
+and an evaluation protocol that measures structural fidelity
+directly on the generated CAD model.
+To address these challenges, we propose GOPR-CAD,
+an agentic Text-to-CAD pipeline based on Graph-of-
+Operations Progressive Reasoning. A language model acts
+as a decision agent over encapsulated CAD operations and
+progressively constructs an executable operation graph. A
+arXiv:2611.11470v1  [cs.AI]  8 Nov 2026
+
+
+GOPR-CAD
+Existing One-Shot Methods
+Prompt & Intent
+TOPOLOGY
+FEATURE
+RELATION
+NO OUTPUT
+V-SHEAVE
+V Groove
+Central Bore
+Small Hub
+Bore
+Hub
+Groove
+No valid 
+CAD
+Executable
+Topology 
+wrong
+Executable
+Feature 
+wrong
+Executable
+Relation 
+wrong
+Required features
+Relations & dimensions
+hosted on rim
+coaxial bore
+rear-face hub
+OD 85 · Ø19
+Full requirement
+Execution success does not certify
+mechanical structure.
+Body
+hosted on
+coaxial
+hosted on
+Deterministic 
+compiler
+V groove
+Ø19 bore
+Rear hub
+Topology preserved
+Relations explicit
+Executable STEP
+Direct Code
+NURBGen
+Text2CAD
+Text-to-
+CadQuery
+Create a narrow V sheave with 
+an 85 mm outside diameter, a 
+compact steep-sided V 
+groove, a 19 mm central bore, 
+narrow rim shoulders, and a 
+small hub on the back face.
+Figure 1: The gap between generating an executable CAD model and realizing the mechanical structure specified by the
+requirement. Existing methods may fail to produce a valid model or may return a valid solid that omits required features and
+relations. GOPR-CAD constructs an explicit graph of executable operations before deterministic CAD realization.
+deterministic compiler then realizes the graph as the final
+CAD model. This separation lets the language model focus
+on construction decisions while the CAD operation library
+handles geometric realization. It also decouples the agent
+backbone from the CAD system, allowing different language
+models to be substituted without additional training or mod-
+ifications to the remaining pipeline.
+We further construct MHCAD to evaluate the structural
+failures that conventional metrics overlook. The benchmark
+contains 300 requirements for standard mechanical parts de-
+rived from Machinery’s Handbook. Standard parts specify
+precise features, topology, and dimensional relations, mak-
+ing them suitable for testing whether a generated model
+preserves the intended mechanical structure. MHCAD de-
+rives structural checks from each requirement and applies
+them to reimported STEP/B-rep models without assuming a
+unique reference construction. Structural Fidelity (SF) mea-
+sures structural correctness among valid B-reps, whereas
+Structural Yield (SY) measures correct structural delivery
+across the full benchmark.
+Our contributions are summarized as follows:
+• We propose GOPR-CAD, a training-free agentic method
+that formulates Text-to-CAD as Graph-of-Operations
+Progressive Reasoning. It replaces direct CAD program
+generation with progressive decisions over encapsulated
+operations. By decoupling the language model from de-
+terministic CAD realization, GOPR-CAD allows agent
+backbones to be replaced without retraining or changes
+to the CAD system.
+• We construct MHCAD, a benchmark of 300 standard
+mechanical part requirements derived from Machinery’s
+Handbook, together with a reference-free STEP/B-rep
+evaluation protocol based on Structural Fidelity and
+Structural Yield. The protocol directly evaluates mechan-
+ical structure and reveals errors that execution success or
+rendered appearance may overlook.
+• Extensive experiments show that GOPR-CAD achieves
+the best structural performance among all evaluated meth-
+ods, reaching 89.8% SF and 82.7% SY on MHCAD and
+87.2% SY on an external CADPrompt subset. Its advan-
+tages remain consistent across different language model
+families.
+Related Work
+CAD Generation and Reconstruction
+Methods for CAD generation have developed through con-
+struction sequence modeling, geometric reconstruction, and
+direct generation of CAD representations. Large datasets
+such as ABC and Fusion 360 Gallery provide geometry,
+topology, and construction histories for learning CAD de-
+sign distributions (Koch et al. 2019; Willis et al. 2021).
+DeepCAD and SkexGen represent CAD models as ordered
+sequences of sketches and feature operations (Wu, Xiao, and
+Zheng 2021; Xu et al. 2022). Reconstruction methods re-
+cover analytic CAD structures from geometric observations;
+Point2CAD, for example, reconstructs CAD models from
+point clouds (Liu et al. 2024). Other approaches directly
+generate boundary representations or parametric surfaces,
+
+
+extending generative modeling from command sequences to
+native CAD geometry (Xu et al. 2024; Usama et al. 2026).
+These studies have substantially advanced the generation
+of valid geometry, topology, and editable construction histo-
+ries. Their inputs and intermediate representations are usu-
+ally defined by geometric observations, existing CAD mod-
+els, or learned command distributions. Natural language re-
+quirements introduce a different task: the system must in-
+fer which mechanical features should exist, how they are
+related, and which dimensions govern their construction.
+GOPR-CAD addresses this setting through an explicit graph
+of executable CAD operations, allowing construction deci-
+sions to be organized before geometric realization.
+CAD Generation from Language
+Text-to-CAD makes parametric modeling accessible through
+natural language. Text2CAD translates language require-
+ments into sequential CAD commands (Khan et al. 2024).
+CADFusion incorporates feedback from rendered views into
+language guided CAD generation (Wang et al. 2025a), while
+CAD-GPT studies multimodal CAD sequence synthesis with
+spatial reasoning (Wang et al. 2025b). NURBGen gener-
+ates parametric surface representations from text through
+NURBS parameters (Usama et al. 2026). These approaches
+connect language descriptions with structured CAD repre-
+sentations and support editable geometric models.
+Another line of work uses large language models with
+scriptable CAD interfaces such as CadQuery (Xie and Ju
+2025; Guan et al. 2026; Alrashedy et al. 2025). The lan-
+guage model produces a CAD program that is executed by
+an existing geometric kernel. Graph-CAD further introduces
+a hierarchical graph over parts and geometric primitives, fol-
+lowed by an action plan and executable Blender code (Gong
+et al. 2026). Its graph captures compositional structure and
+geometric constraints for object generation.
+Linear command sequences and complete CAD programs
+often encode feature selection, mechanical relations, and pa-
+rameter dependencies only implicitly. A program can execute
+while omitting a required feature, assigning it to an incor-
+rect host, or violating a specified layout. Graph-CAD makes
+component structure explicit, but focuses on compositional
+geometry and Blender based realization. GOPR-CAD uses
+executable CAD operations as the units of decision and de-
+velops their relations and parameters in an explicit graph.
+The language model determines the design structure, while
+a deterministic compiler performs CAD realization.
+LLM Agents and Structured Planning
+Large language models are increasingly used as agents that
+reason over intermediate states and interact with external
+tools. ReAct combines reasoning traces with environment
+actions (Yao et al. 2023b), while Toolformer studies how lan-
+guage models can invoke external tools (Schick et al. 2023).
+HuggingGPT coordinates specialized models through lan-
+guage instructions (Shen et al. 2023), and AutoGen supports
+structured interaction among language model agents (Wu
+et al. 2024). Reflexion introduces feedback through verbal
+reflection (Shinn et al. 2023), while Voyager uses an exe-
+cutable skill library to support continued decision making in
+an interactive environment (Wang et al. 2023). These studies
+show that a language model can serve as a decision maker
+over an external action space instead of acting only as a text
+generator.
+Structured reasoning methods organize intermediate deci-
+sions beyond a single linear chain. Tree of Thoughts explores
+multiple reasoning branches (Yao et al. 2023a), and Graph
+of Thoughts represents reasoning units and their dependen-
+cies as a graph (Besta et al. 2024). In these methods, the
+structured state primarily supports reasoning toward a tex-
+tual answer. GOPR-CAD gives the graph a direct engineering
+role. Its nodes correspond to executable CAD operations, and
+its edges record mechanical or construction relations. Each
+agent decision therefore contributes directly to the design
+that is later realized by the CAD system.
+CAD Benchmarks and Evaluation of Mechanical
+Structure
+CAD generation is commonly evaluated through file valid-
+ity, command accuracy, geometric similarity, visual quality,
+or program execution. DeepCAD evaluates CAD command
+sequences (Wu, Xiao, and Zheng 2021), while Text2CAD
+combines measurements of parametric precision, geometric
+accuracy, and rendered quality (Khan et al. 2024). Recent
+benchmarks extend evaluation to parametric CAD driven
+by language models, multimodal CAD programs, and de-
+signs with manufacturing or assembly requirements (Wang
+et al. 2026; Doris et al. 2026; Dong, Li, and Wu 2026).
+CADCodeVerify studies vision and language verification for
+CAD generation and introduces CADPrompt as a collection
+of requirements written by domain experts (Alrashedy et al.
+2025).
+These benchmarks provide important measurements of ex-
+ecutability, geometric quality, and correspondence with ref-
+erence models. Mechanical requirements also contain struc-
+tural conditions that may not be captured by these measure-
+ments. Similar rendered appearances can conceal differences
+in feature ownership, internal topology, alignment, contain-
+ment, or repeated layout. Reference geometry can also be
+restrictive because a requirement may admit several valid
+construction strategies. MHCAD therefore evaluates prompt
+derived structural conditions on reimported B-reps.
+Method
+Overview
+GOPR-CAD
+formulates
+Text-to-CAD
+as
+Graph-of-
+Operations Progressive Reasoning. Given a natural lan-
+guage requirement x, a language model acts as a decision
+agent over a fixed library of executable CAD operations.
+The agent develops an explicit operation graph, while the
+geometric implementation of each operation and the final
+compilation process remain deterministic.
+Let
+O = {oj}M
+j=1
+denote the operation library. Each operation is associated
+with a contract
+oj = (dj, Rj, Θj, κj) ,
+
+
+Design
+Construction Intent D
+Flanged part 
+with a central 
+bore, six 
+mounting 
+holes, and an 
+annular 
+groove on the 
+front face.
+Recall
+Prompt Input
+Relation
+Parameter
+Execute
+Build the design 
+ledger first.
+Structure
+Body
+Bore
+Hole
+Groove
+Functions
+Mounting
+Axial Passage
+Face Interface
+Route by 
+design 
+guidance.
+Choose 
+mechanical 
+relations.
+Guidance
+Recall
+Relation Parameter
+Refined Candidates
+Design
+Ledger
+Operation
+Cards
+Operations Pool
+Body
+Feature
+Layout
+Profile
+Instantiate 
+operation 
+nodes.
+Selected Operations
+hosted_on
+share_layout
+coaxial_with
+Body
+Bore
+Hole
+Groove
+Ledger
+Cards
+Design
+Ledger
+Rel.
+Graph
+Fill values 
+progressively.
+1
+2
+3
+4
+Body
+Hole
+Bore
+Groove
+OD
+H
+Axis
+∅
+D
+Axis
+N
+∅
+PCD
+ w
+d
+  R
+Operation Graph
+Output
+Compile
+Agent
+Workflow
+Guidance
+Figure 2: Overview of GOPR-CAD. A language requirement is progressively transformed into construction intent, executable
+operation nodes, typed mechanical relations, and complete parameter bindings. The completed operation graph is compiled and
+executed through a deterministic CAD realization process.
+where dj describes its mechanical role, Rj specifies the re-
+lations in which it may participate, Θj defines its required
+parameter interface, and κj binds the operation to a determin-
+istic CAD implementation. The agent selects and organizes
+operations without generating their internal geometry.
+The graph is completed through four successive transfor-
+mations:
+x
+Φθ
+D
+−−→D
+Φθ
+O
+−−→GO
+Φθ
+R
+−−→GR
+ΦP
+−−→GP .
+Here D represents construction intent, GO contains the se-
+lected operation nodes, GR adds typed mechanical relations,
+and GP contains complete parameter bindings. The super-
+script θ denotes decisions made by the language model. Pa-
+rameter completion ΦP follows deterministic rules defined
+by the operation contracts. Each stage introduces one type of
+commitment: intent, operations, relations, and parameters.
+The first three stages form a constrained agent process. Let
+Ht denote the current structured state and define
+st = (x, Ht, O).
+At stage t, the agent selects a structured decision and updates
+the state:
+at ∼πθ(· | st, At(st)) ,
+Ht+1 = Ut(Ht, at),
+where At(st) is the set of decisions allowed by the current
+stage and the operation contracts.
+The contracts restrict each stage to choices supported by
+the operation interfaces, removing type-incompatible or non-
+executable decisions before CAD realization. This interface
+constraint does not guarantee that the agent selects a prompt-
+consistent design; its practical effect is evaluated through the
+typed-interface ablations. Because the contracts and com-
+piler are independent of the policy, the agent backbone can
+be replaced without retraining or changes to the CAD system.
+Design: Representing Construction Intent
+The Design stage establishes a persistent representation of
+what the requirement asks the CAD model to contain:
+D = Φθ
+D(x),
+D = (C, Λ).
+Here
+C = {ci}n
+i=1
+is a set of construction items, and Λ stores the evidence as-
+sociated with them. The evidence includes mechanical roles,
+feature counts, layout cues, visible structures, relation cues,
+and parameter information stated in the requirement.
+The resulting representation provides a common semantic
+reference for all later stages. Recall uses it to select opera-
+tions, Relation uses it to recover mechanical dependencies,
+and Parameters uses it to resolve values and constraints.
+Maintaining this shared reference prevents the later stages
+from relying on separate interpretations of the original re-
+quirement. The Design state records the required construc-
+
+
+tion structure while leaving executable realization to subse-
+quent stages.
+Recall: Grounding Intent in Executable Operations
+Recall maps each construction item to operations from the
+fixed library. The library is organized into capability families
+F = {Fk}K
+k=1,
+where each family groups operations that serve related me-
+chanical roles. For each construction item ci, Recall first
+selects a capability family:
+Fi = Rcoarse(ci, Λi, F) .
+It then selects one or more concrete operations from that
+family:
+Vi = Rfine(ci, Λi, O(Fi)) ,
+where O(Fi) is the subset of operations in Fi.
+The complete node set and operation graph are
+VO =
+n
+[
+i=1
+Vi,
+GO = (VO, α),
+where
+α : VO →C
+links every selected operation to the construction item that
+motivated it. This evidence mapping makes operation selec-
+tion traceable to the requirement. The two step selection pro-
+cess reduces the number of operations considered for each
+item while retaining composition across mechanical roles.
+Since every node is selected from O, it already has a known
+parameter interface and an implementation in the CAD sys-
+tem. The language model therefore selects executable build-
+ing blocks without inventing geometric procedures.
+Relation: Composing the Operation Graph
+A set of valid operations does not yet define a coherent me-
+chanical model. Their ownership, alignment, containment,
+layout, and construction dependencies must be explicit. Re-
+lation augments GO with typed edges:
+GR = (VO, ER, α),
+where
+ER ⊆VO × TR × VO.
+We use the relation vocabulary
+TR = {host, align, contain, refine, pattern, depend}.
+The relations host and contain describe feature owner-
+ship and enclosure. The relations align and pattern express
+shared axes, orientations, and repeated layouts. The relations
+refine and depend represent construction and parameter de-
+pendencies.
+Relation decisions are restricted by the operation contracts.
+For an edge
+euv = (vu, τuv, vv),
+the selected type must satisfy
+τuv ∈Γ(ou, ov),
+where Γ(ou, ov) is the set of relations supported by the con-
+tracts of the two operations. Feature ownership, shared axes,
+containment, repeated layout, and parameter dependencies
+are therefore available in the graph before CAD execution.
+Parameters: Completing Operation Interfaces
+The Parameters stage resolves the interfaces of the selected
+operations. Values may come directly from the requirement,
+be propagated through graph relations, or be derived through
+rules defined for each operation:
+P = Preq ∪Prel ∪Prule.
+Here Preq contains dimensions and counts stated in the re-
+quirement, Prel contains values shared through alignment,
+hosting, and pattern relations, and Prule contains values de-
+termined by operation constraints and valid parameter do-
+mains.
+Parameter completion follows the dependency structure
+of the graph. Let V (ℓ) contain the operations assigned to de-
+pendency level ℓ. Early levels usually contain primary bodies
+and reference geometry, while later levels contain hosted fea-
+tures, repeated structures, and refinements. Parameters are
+accumulated as
+P =
+L
+[
+ℓ=0
+P (ℓ),
+where
+P (ℓ) = Φ(ℓ)
+P
+
+D, GR, V (ℓ), P (<ℓ)
+,
+P (<ℓ) =
+[
+j<ℓ
+P (j).
+This ordering allows a later operation to use frames, axes,
+dimensions, and counts that have already been resolved for
+its dependencies.
+The completed graph is
+GP = (VO, ER, P, α).
+It is ready for execution when every required operation pa-
+rameter is available:
+∀v ∈VO,
+Req(v) ⊆Dom(Pv),
+and every edge satisfies the relation contracts of its incident
+operations. Unresolved values are retained as typed parame-
+ter errors so incomplete commitments remain visible. Once
+GP is complete, a deterministic compiler converts the graph
+into an executable CAD operation plan:
+Π = C(GP ),
+y = K(Π),
+where C is the compiler, K is the CAD kernel, and y is the
+resulting CAD model. No further language model decisions
+are introduced during realization.
+Experiments
+Experimental Setup
+We evaluate GOPR-CAD on two prompt sources. MHCAD
+contains 300 requirements for single standard mechanical
+parts and 342 applicable structural checks. The external
+CADPrompt subset contains 30 single part cases with 47
+applicable checks, selected independently of model outputs.
+The second source tests whether the structural advantage
+transfers beyond prompts constructed for MHCAD. Detailed
+distributions, annotation rules, and subset construction are
+provided in the supplementary material.
+
+
+Method
+STEP
+SF
+SY
+GOPR-CAD (Ours)
+90.0 89.8 82.7
+Text2CAD
+94.0 40.8 37.4
+Text-to-CadQuery
+79.0 39.4 32.7
+CADFusion
+53.0 64.0 30.7
+NURBGen
+97.3 21.8 20.8
+Qwen3-Coder Direct
+43.7 66.9 28.4
+DeepSeek-V4 Direct
+39.0 66.7 24.6
+Table 1: Main structural results on MHCAD (300 prompts;
+342 applicable checks). SF is conditioned on valid B-reps;
+SY measures structural delivery over all applicable checks.
+Complete counts and confidence intervals are in the supple-
+ment.
+We report three geometry based metrics. STEP measures
+the percentage of prompts for which a STEP file is produced.
+Let vi ∈{0, 1} indicate whether case i yields a valid B-
+rep after STEP reimport, and let Ai denote its applicable
+structural checks. Structural Fidelity is
+SF =
+P
+i:vi=1
+P
+j∈Ai 1[passij]
+P
+i:vi=1 |Ai|
+× 100,
+while Structural Yield is
+SY =
+P
+i
+P
+j∈Ai 1[vi = 1 ∧passij]
+P
+i |Ai|
+× 100.
+SF measures structural correctness among valid B-reps. SY
+measures correct structural delivery over the complete bench-
+mark and gives no structural credit to missing or invalid out-
+puts. The checks cover bore presence, body structure, coaxi-
+ality, mounting holes, repeated circular patterns, and rolling
+element count. Complete definitions and applicability rules
+are reported in the supplementary material.
+We
+compare
+against
+Text2CAD,
+Text-to-CadQuery,
+CADFusion, NURBGen, Qwen3-Coder-30B Direct, and
+DeepSeek-V4-Flash Direct. The baselines cover CAD com-
+mand sequences, parametric surfaces, and direct generation
+through language models. All methods use the same STEP
+reimport gate, structural records, checker definitions, and
+frozen checker settings.
+Unless otherwise stated, GOPR-CAD uses Qwen3.5-9B
+as the agent backbone (Yang et al. 2025). The operation li-
+brary, compiler, and CAD kernel remain fixed across agent
+backbone experiments. The experiments were executed on
+six NVIDIA H100 GPUs. We estimate uncertainty with
+10,000 bootstrap replicates clustered by prompt, so every
+check attached to a sampled prompt is resampled together.
+A destructive mutation test removes the topology targeted
+by each checker while preserving a valid CAD artifact; the
+frozen checkers detect all 86 valid mutations.
+Main Results
+Table 1 shows that GOPR-CAD reaches 89.8 SF and 82.7
+SY on MHCAD. Text2CAD and NURBGen produce STEP
+files for 94.0% and 97.3% of prompts, but their SY values
+are 37.4 and 20.8: file coverage does not imply delivery of
+the requested mechanical structure.
+0
+25
+50
+75
+100
+STEP coverage (%)
+0
+25
+50
+75
+100
+Conditional SF (%)
+GOPR-CAD
+SY 87.2
+Text2CAD
+SY 36.2
+Text-to-CQ
+SY 6.4
+CADFusion
+SY 68.1
+Qwen Direct
+SY 51.1
+Figure 3: Coverage–fidelity tradeoff on the external CAD-
+Prompt subset (30 prompts; 47 checks). Coordinates show
+STEP coverage and conditional SF; labels report SY. Only
+methods with reported results are shown; exact counts are in
+the supplement.
+Direct language model baselines obtain stronger condi-
+tional SF on surviving outputs than several sequence and
+surface methods, but low STEP coverage keeps their MH-
+CAD SY below 30.0. GOPR-CAD instead combines high
+conditional quality with broad delivery, as reflected by its
+smaller SF–SY gap.
+Figure 3 shows the same pattern on the external subset.
+Without changing the operation library or protocol, GOPR-
+CAD reaches 87.2 SY; CADFusion is the strongest baseline
+at 68.1. On MHCAD, every bootstrap 95% interval for the
+pairwise SY margin remains above zero.
+Analysis of Structural Correctness
+Table 2 localizes the main result. GOPR-CAD exceeds 94%
+on bore, mounting-hole, circular-pattern, and rolling-count
+checks, and reaches 82.5% on coaxial axes. Its remaining
+errors concentrate on body realization and relation-sensitive
+placement. Some baselines reach 100% on sparse checks,
+but none maintains comparable performance across all six;
+the supplement reports the exact denominators.
+Ablation Study
+Figure 4 first weakens choices within typed stage interfaces.
+Moving defaults inside operations and using coarser feature
+references reduce SY by 4.3 and 6.7 points; Part-Family Tem-
+plate Recall and Soft-Constraint Recall lose 18.7 and 19.8
+points. Free-Text Stages tests the typed executable bound-
+ary under the same four-stage workflow. It retains the stage
+order, stage-specific prompts, closed operation documenta-
+tion, agent backbone, and decoding configuration, but re-
+places typed executable state and deterministic compilation
+with prose intermediates followed by direct CadQuery real-
+ization. All stages return outputs for every prompt, yet STEP
+falls to 3.3% and SY to 0.9%, with 251 of 300 failures occur-
+ring during code execution. Under this matched workflow,
+
+
+Method
+Bore
+Body
+Coax. Axis
+Mount Holes
+Circ. Pattern
+Rolling Count
+GOPR-CAD (Ours)
+99.0
+75.0
+82.5
+100.0
+96.4
+94.7
+Text2CAD
+57.4
+0.0
+39.1
+25.0
+15.4
+11.8
+Text-to-CadQuery
+59.8
+25.0
+25.2
+60.0
+44.0
+40.0
+CADFusion
+100.0
+25.0
+48.4
+100.0
+55.6
+50.0
+NURBGen
+26.5
+0.0
+25.1
+20.0
+3.6
+0.0
+Qwen3-Coder Direct
+88.6
+100.0
+58.3
+100.0
+50.0
+45.5
+DeepSeek-V4 Direct
+90.0
+100.0
+44.6
+100.0
+90.9
+80.0
+Table 2: Structural Fidelity (%) for the six validated check types on MHCAD. Exact numerators and valid-B-rep denominators
+are reported in the supplement.
+60
+80
+100
+Rate (%)
+Full GOPR-CAD
+Op.-Internal Defaults
+Feature-Level Op. Ref.
+Part-Family Recall
+Soft-Constraint Recall
+Free-Text Stages
+3.3
+0.9
+Delivery
+70
+85
+100
+SF (%)
+37.5 (3/8)
+Conditional fidelity
+a
+b
+STEP
+SY
+Figure 4: Design ablations on MHCAD. (a) STEP coverage and Structural Yield. (b) Conditional Structural Fidelity; typed
+variants show 95% bootstrap intervals. Left-pointing markers denote off-scale Free-Text Stages point estimates (SF is computed
+over 3/8 surviving checks and has no interval).
+prose intermediates followed by direct code realization do
+not provide the delivery reliability of the typed executable
+pipeline. Within the typed pipeline, closed compositional
+operation grounding remains the most important design fac-
+tor. Full controls and failure attribution are reported in the
+supplementary material.
+70
+75
+80
+85
+90
+Structural Yield, SY (%)
+Qwen3.5-9B
+Qwen3.6-27B
+Phi-4-14B
+Granite 4.1 8B
+Nemotron-Nano
+12B-v2
+82.7
+86.0
+87.4
+84.5
+77.2
+Figure 5: Structural Yield across agent backbones on MH-
+CAD. Bars show 95% bootstrap intervals; the diamond marks
+the default. Exact counts and conditional SF are in the sup-
+plement.
+Generalization Across Agent Backbones
+Figure 5 shows SY from 77.2 to 87.4 across five backbones
+from four model families. Phi-4-14B is highest at 87.4, while
+Granite 4.1 8B reaches 84.5; performance is not monotonic
+in parameter count. Different model families can therefore
+serve as the decision agent without changing the CAD im-
+plementation.
+Conclusion
+We introduced GOPR-CAD, which separates language-
+model construction decisions from typed operations and de-
+terministic compilation. It achieves 89.8% SF and 82.7% SY
+on MHCAD and 87.2% SY on CADPrompt. The 0.9% SY of
+Free-Text Stages shows that, under the matched staged work-
+flow, prose intermediates followed by direct code realization
+do not match the delivery reliability of the typed executable
+pipeline.
+Future work will extend the operation graph to complex
+assemblies with mating constraints, motion relations, cross-
+part dependencies, and assembly-aware compilation. It will
+also use graph validity, compiler diagnostics, SF, SY, and
+checker outcomes as reinforcement-learning feedback, mov-
+ing the training-free agent toward a learned policy while
+preserving deterministic geometric execution.
+
+
+References
+Alrashedy, K.; Tambwekar, P.; Zaidi, Z. H.; Langwasser, M.;
+Xu, W.; and Gombolay, M. 2025. Generating cad code with
+vision-language models for 3d designs. In International Con-
+ference on Learning Representations, volume 2025, 52236–
+52262.
+Besta, M.; Blach, N.; Kubicek, A.; Gerstenberger, R.;
+Podstawski, M.; Gianinazzi, L.; Gajda, J.; Lehmann, T.;
+Niewiadomski, H.; Nyczyk, P.; et al. 2024.
+Graph of
+thoughts: Solving elaborate problems with large language
+models. In Proceedings of the AAAI conference on artificial
+intelligence, volume 38, 17682–17690.
+Dong, X.; Li, Z.; and Wu, X.-M. 2026. MUSE: Benchmark-
+ing Manufacturable, Functional, and Assemblable Text-to-
+CAD Generation. arXiv preprint arXiv:2605.28579.
+Doris, A. C.; Sony, J. T.; Nehme, G.; Syla, E.; Nobari, A. H.;
+and Ahmed, F. 2026. CADBench: A Multimodal Benchmark
+for AI-Assisted CAD Program Generation. arXiv preprint
+arXiv:2605.10873.
+Gong, S.; Peng, W.; Chen, H.; Zhang, G.; Hu, Y.; Zhang, H.;
+Huang, S.; and Chen, T. 2026. Learning Hierarchical and
+Geometry-Aware Graph Representations for Text-to-CAD.
+In The Fourteenth International Conference on Learning
+Representations.
+Guan, Y.; Wang, X.; Xing, X.; Zhang, J.; Xu, D.; and Yu,
+Q. 2026. Cad-coder: Text-to-cad generation with chain-of-
+thought and geometric reward. Advances in Neural Informa-
+tion Processing Systems, 38: 59765–59789.
+Khan, M. S.; Sinha, S.; Sheikh, T. U.; Stricker, D.; Ali, S. A.;
+and Afzal, M. Z. 2024.
+Text2cad: Generating sequential
+cad designs from beginner-to-expert level text prompts. Ad-
+vances in Neural Information Processing Systems, 37: 7552–
+7579.
+Koch, S.; Matveev, A.; Jiang, Z.; Williams, F.; Artemov, A.;
+Burnaev, E.; Alexa, M.; Zorin, D.; and Panozzo, D. 2019.
+Abc: A big cad model dataset for geometric deep learning.
+In Proceedings of the IEEE/CVF conference on computer
+vision and pattern recognition, 9601–9611.
+Liu, Y.; Obukhov, A.; Wegner, J. D.; and Schindler, K. 2024.
+Point2cad: Reverse engineering cad models from 3d point
+clouds. In Proceedings of the IEEE/CVF conference on com-
+puter vision and pattern recognition, 3763–3772.
+Schick, T.; Dwivedi-Yu, J.; Dessì, R.; Raileanu, R.; Lomeli,
+M.; Hambro, E.; Zettlemoyer, L.; Cancedda, N.; and Scialom,
+T. 2023. Toolformer: Language models can teach themselves
+to use tools.
+Advances in neural information processing
+systems, 36: 68539–68551.
+Shen, Y.; Song, K.; Tan, X.; Li, D.; Lu, W.; and Zhuang,
+Y. 2023. Hugginggpt: Solving ai tasks with chatgpt and its
+friends in hugging face. Advances in Neural Information
+Processing Systems, 36: 38154–38180.
+Shinn, N.; Cassano, F.; Gopinath, A.; Narasimhan, K.; and
+Yao, S. 2023. Reflexion: Language agents with verbal re-
+inforcement learning. Advances in neural information pro-
+cessing systems, 36: 8634–8652.
+Usama, M.; Khan, M. S.; Stricker, D.; and Afzal, M. Z. 2026.
+NURBGen: High-fidelity text-to-CAD generation through
+LLM-driven NURBS modeling. In Proceedings of the AAAI
+Conference on Artificial Intelligence, volume 40, 9603–9611.
+Wang, G.; Xie, Y.; Jiang, Y.; Mandlekar, A.; Xiao, C.; Zhu,
+Y.; Fan, L.; and Anandkumar, A. 2023. Voyager: An open-
+ended embodied agent with large language models. arXiv
+preprint arXiv:2305.16291.
+Wang, L.; Meng, H.; Xiang, Z.; Liu, J.; Zhou, P.; Chen,
+L.; and Tang, Y. 2026. Text2CAD-Bench: A Benchmark
+for LLM-based Text-to-Parametric CAD Generation. arXiv
+preprint arXiv:2605.18430.
+Wang, R.; Yuan, Y.; Sun, S.; and Bian, J. 2025a. Text-to-
+CAD Generation Through Infusing Visual Feedback in Large
+Language Models. In Forty-second International Conference
+on Machine Learning.
+Wang, S.; Chen, C.; Le, X.; Xu, Q.; Xu, L.; Zhang, Y.; and
+Yang, J. 2025b. CAD-GPT: Synthesising CAD construc-
+tion sequence with spatial reasoning-enhanced multimodal
+LLMs. In Proceedings of the AAAI Conference on Artificial
+Intelligence, volume 39, 7880–7888.
+Willis, K. D.; Pu, Y.; Luo, J.; Chu, H.; Du, T.; Lambourne,
+J. G.; Solar-Lezama, A.; and Matusik, W. 2021. Fusion 360
+gallery: A dataset and environment for programmatic cad
+construction from human design sequences. ACM Transac-
+tions on Graphics (TOG), 40(4): 1–24.
+Wu, Q.; Bansal, G.; Zhang, J.; Wu, Y.; Li, B.; Zhu, E.; Jiang,
+L.; Zhang, X.; Zhang, S.; Liu, J.; et al. 2024. AutoGen: En-
+abling Next-Gen LLM Applications via Multi-Agent Conver-
+sation. In ICLR 2024 Workshop on Large Language Model
+(LLM) Agents.
+Wu, R.; Xiao, C.; and Zheng, C. 2021. Deepcad: A deep
+generative network for computer-aided design models. In
+Proceedings of the IEEE/CVF international conference on
+computer vision, 6772–6782.
+Xie, H.; and Ju, F. 2025. Text-to-cadquery: A new paradigm
+for cad generation with scalable large model capabilities.
+arXiv preprint arXiv:2505.06507.
+Xu, X.; Lambourne, J.; Jayaraman, P.; Wang, Z.; Willis, K.;
+and Furukawa, Y. 2024. Brepgen: A b-rep generative diffu-
+sion model with structured latent geometry. ACM Transac-
+tions on Graphics (TOG), 43(4): 1–14.
+Xu, X.; Willis, K. D.; Lambourne, J. G.; Cheng, C.-Y.; Ja-
+yaraman, P. K.; and Furukawa, Y. 2022. SkexGen: Autore-
+gressive Generation of CAD Construction Sequences with
+Disentangled Codebooks. In International Conference on
+Machine Learning, 24698–24724. PMLR.
+Yang, A.; Li, A.; Yang, B.; Zhang, B.; Hui, B.; Zheng, B.; Yu,
+B.; Gao, C.; Huang, C.; Lv, C.; et al. 2025. Qwen3 technical
+report. arXiv preprint arXiv:2505.09388.
+Yao, S.; Yu, D.; Zhao, J.; Shafran, I.; Griffiths, T.; Cao, Y.;
+and Narasimhan, K. 2023a. Tree of thoughts: Deliberate
+problem solving with large language models. Advances in
+neural information processing systems, 36: 11809–11822.
+Yao, S.; Zhao, J.; Yu, D.; Du, N.; Shafran, I.; Narasimhan,
+K.; and Cao, Y. 2023b. ReAct: Synergizing Reasoning and
+Acting in Language Models. In International Conference on
+Learning Representations (ICLR).
+
+
+A
+MHCAD Benchmark Construction
+MHCAD contains 300 single-part requirements derived from
+Machinery’s Handbook. This section documents its category
+coverage, annotation protocol, and representative structural
+records.
+A.1
+Category Distribution
+Category or mechanical family
+Prompts Percentage
+Bearings, bushings, and rolling elements
+79
+26.3%
+Fasteners and washers
+73
+24.3%
+Power transmission
+44
+14.7%
+Shafts, keys, retainers, and seals
+35
+11.7%
+Structural sections and stock
+23
+7.7%
+Springs and formed wire
+21
+7.0%
+Couplings and connectors
+18
+6.0%
+Other standard-part controls
+5
+1.7%
+Cams, followers, and linkages
+2
+0.7%
+Table A1: MHCAD category distribution (300 prompts).
+A.2
+Prompt Complexity and Structural Coverage
+MHCAD contains 342 applicable checks across 196 prompts.
+The remaining 104 prompts are retained in the STEP and
+validity denominators and have no structural-check entries.
+Figure A1 summarizes prompt complexity and check cover-
+age.
+L1
+L2
+L3
+127
+114
+59
+a
+Difficulty
+Highlight
+External
+Cutaway
+176
+72
+52
+b
+Visibility
+1
+2
+3
+4
+5
+6
+7
+50
+67
+87
+62
+26
+6
+2
+c
+Requirement count
+0
+1
+2
+3
+4
+5
+104
+95
+77
+4
+19
+1
+d
+Applicable checks
+Figure A1: Prompt difficulty, visibility, requirement count,
+and structural check coverage in MHCAD.
+A.3
+Structural Annotation Protocol
+Before evaluation, benchmark metadata define each record’s
+applicable checks, expected counts or relations, and any re-
+quirements outside the deterministic check set.
+Step
+Rule and output
+Requirement
+analysis
+From the prompt and mechanical family
+metadata, identify required features, relations,
+counts, layouts, and dimensional cues; record
+the candidate structural requirements.
+Applicability
+filtering
+Include a deterministic STEP/B-rep check
+only when the prompt supplies sufficient
+evidence; record the applicable validated
+checks for each case.
+Deterministic
+evaluation scope
+For small ridges, sockets, decorative marks,
+and exact gear teeth, retain details supported
+by stable topology extraction rules. SF and
+SY include only requirements supported by
+validated deterministic checks.
+Prompts without
+structural checks
+Retain prompts with no validated check in
+STEP and validity evaluation, with no
+structural denominator entries. Coverage
+remains explicit while structural scores rely
+on validated checks.
+Shared protocol
+Apply the same structural records, checker
+definitions, and tolerances to outputs from all
+methods, enabling comparable evaluation
+across methods.
+Table A2: Structural annotation procedure for MHCAD.
+SY retains every applicable check in its denominator, in-
+cluding checks associated with missing outputs. Prompts
+without a validated check remain part of the benchmark and
+contribute only to STEP and validity measures.
+A.4
+Representative Prompt Annotations
+Table A3 shows representative prompt annotations. The com-
+plete prompt collection is part of the benchmark material.
+
+
+Case
+Annotation record
+Deep groove ra-
+dial ball bearing
+Prompt: Bearing with outer ring, inner bore,
+eight balls, and concave raceway grooves.
+Family: Bearings. Relations/dimensions: Bore
+coaxial with outer ring; balls evenly placed; 62
+mm outer ring; 30 mm bore; eight balls.
+Checks: Bore, Coaxial Axis, Rolling Count,
+Circular Pattern.
+Classical
+V
+sheave
+Prompt: Sheave with one V groove, central
+bore, raised hub, and rounded rim edges.
+Family: Power transmission.
+Relations/dimensions: Bore coaxial with body;
+V groove hosted on rim; 90 mm outside
+diameter; 20 mm bore. Checks: Bore, Coaxial
+Axis.
+O ring in rectan-
+gular gland
+Prompt: O ring material body, rectangular
+gland, center bore, compression cue, and flat
+shoulders. Family: Seal or gland hardware.
+Relations/dimensions: O ring seated in gland;
+bore passes through block; 6 mm seal section;
+52 mm bore. Checks: Body, Coaxial Axis.
+Two piece jour-
+nal bearing
+Prompt: Split shell halves, central bore, split
+line, cap screws, and dowels. Family: Bearings.
+Relations/dimensions: Shells share a bore; cap
+screws cross the joint; 34 mm bore. Checks:
+Bore, Coaxial Axis, Mount Holes, Circular
+Pattern.
+Table A3: Representative MHCAD prompts and structural
+annotations.
+B
+STEP/B-rep Structural Evaluation
+B.1
+Validity Gates and Metric Definitions
+Table B1 defines the CAD validity gates applied before struc-
+tural scoring.
+Gate
+Definition and scoring consequence
+STEP found
+A method produces a STEP file; a missing file
+remains in the SY denominator with zero
+structural passes.
+STEP reimport
+The file loads in the CAD kernel. SF includes
+successful reimports; SY retains failures with
+zero structural passes.
+B-rep valid
+The imported shape passes the CAD validity
+test. SF includes valid B-reps; SY assigns zero
+structural delivery to invalid cases.
+Structural
+checks
+Applicable checks run on valid reimported
+B-reps; passes contribute to SF and SY
+according to their denominators.
+Table B1: STEP/B-rep validity gates and scoring conse-
+quences.
+For case i, let vi ∈{0, 1} indicate a valid B-rep after STEP
+reimport and let Ai contain its applicable checks. Structural
+Fidelity is
+SF =
+P
+i:vi=1
+P
+j∈Ai 1[passij]
+P
+i:vi=1 |Ai|
+× 100.
+Structural Yield is
+SY =
+P
+i
+P
+j∈Ai 1[vi = 1 ∧passij]
+P
+i |Ai|
+× 100.
+SF is conditional on valid B-reps. SY measures delivery
+over the complete benchmark and assigns zero structural
+passes to missing STEP, failed reimport, and invalid B-rep
+outputs. Prompts without applicable checks remain in STEP
+and validity denominators and are omitted from structural
+denominators.
+B.2
+Structural Check Definitions
+Check
+Definition and evaluation contract
+Bore
+A required central or axial bore is a circular
+opening or annular void. The check applies to
+through bores, sleeve openings, hub bores, and
+annular openings, and passes when valid topology
+contains a consistent central or annular circular
+radius group. Its scope is limited to openings
+represented by stable topology.
+Body
+A required separate material body exists instead
+of only a cut or groove. The check applies to O
+rings, retaining rings, rolling bodies, and inserted
+members, and passes with a distinct body or
+validated material-volume cue. Kernel fusion is
+handled through the documented cue.
+Coaxial Axis
+A required coaxial or concentric relation is
+realized. The check applies to shaft, bore, ring, or
+hub alignment and passes when functional
+circular groups share an axis within the checker
+tolerance. Its scope is restricted to functional
+circular groups.
+Mount Holes
+Required mounting or bolt holes are present in the
+expected count range. The check applies to
+mounting holes, screw holes, bolt pockets,
+dowels, and perforations, and passes when
+detected hole cues meet the expected count. Its
+deterministic scope covers stable topological
+openings.
+Circular
+Pat-
+tern
+A required regular circular or repeated layout is
+present. The check applies to bolt circles,
+repeated rolling elements, spokes, and webs, and
+passes when repeated-feature cues provide
+sufficient regularity and count evidence. Exact
+gear-tooth counts are outside its scope.
+Rolling Count
+Required rolling elements are present in a
+plausible count and layout. The check applies to
+balls, rollers, needles, and rolling rows, and passes
+when rolling-body cues meet the count evidence
+without collapsing to a smooth annular substitute.
+Cage separators may be fused by the CAD kernel.
+Table B2: Definitions of the structural checks used in SF and
+SY.
+B.3
+Checker Validation
+Checker sensitivity is evaluated by removing or replacing the
+topology targeted by each checker while preserving a valid
+STEP/B-rep artifact.
+
+
+Check
+Valid
+mutants Detected Mutation
+Bore
+20
+20 replace with an
+unbored solid cylinder
+Body
+3
+3 replace with a single
+host solid
+Coaxial Axis
+20
+20 replace with a
+nonannular box
+Mount Holes
+5
+5 replace with an
+unperforated plate
+Circular Pattern
+20
+20 replace with an
+unpatterned solid
+Rolling Count
+18
+18 replace with a smooth
+host body
+Total
+86
+86 –
+Table B3: Checker validation through topology-targeted de-
+structive mutations that preserve a valid STEP/B-rep artifact.
+The checkers detect all 86 targeted topology mutations
+while the resulting STEP/B-rep artifacts remain valid.
+B.4
+Evaluation Scope and Metric Interpretation
+SF and SY should be interpreted jointly. High STEP with low
+SF indicates that files are produced but the required structure
+is frequently missing. High SF with low SY indicates that
+the surviving valid outputs are strong but coverage is lim-
+ited. High values for both metrics indicate that the annotated
+structural requirements are delivered over a large portion of
+the benchmark. For example, full GOPR-CAD passes 283 of
+315 checks on valid B-reps and 283 of 342 checks over the
+complete benchmark, which yields 89.8% SF and 82.7% SY.
+C
+Additional Results on MHCAD
+C.1
+Exact Main Results
+Table C1 provides the complete counts behind the compact
+main paper comparison.
+Method
+STEP/
+reimport
+B-rep
+valid
+SF
+SY
+GOPR-CAD (Ours)
+270/270 270/300 283/315 283/342
+Text2CAD
+282/282 281/300 128/314 128/342
+Text-to-CadQuery
+237/237 228/300 112/284 112/342
+CADFusion
+159/159 159/300 105/164 105/342
+NURBGen
+292/292 287/300 71/326
+71/342
+Qwen3-Coder Direct
+131/131 128/300 97/145
+97/342
+DeepSeek-V4 Direct
+117/117 113/300 84/126
+84/342
+Table C1: Exact MHCAD results. STEP/reimport gives the
+number of files found and successfully reimported; SF and
+SY give passed/eligible checks. All artifact denominators are
+300.
+C.2
+Statistical Analysis
+Uncertainty is estimated with 10,000 bootstrap replicates
+clustered by prompt over the 300 prompt identities, using
+seed 20260710. Each replicate preserves all checks attached
+to a sampled prompt. Table C2 reports the resulting intervals
+and paired SY margins.
+Method
+SF
+SF 95% CI
+SY
+SY 95% CI
+GOPR-CAD
+89.8 [86.2, 93.1] 82.7 [78.0, 87.1]
+Text2CAD
+40.8 [34.4, 47.2] 37.4 [31.4, 43.7]
+Text-to-CQ
+39.4 [32.3, 46.7] 32.7 [26.3, 39.2]
+CADFusion
+64.0 [57.0, 70.7] 30.7 [24.7, 36.9]
+NURBGen
+21.8 [15.9, 28.3] 20.8 [15.1, 26.9]
+Qwen Direct
+66.9 [58.4, 75.4] 28.4 [22.1, 34.9]
+DeepSeek Direct 66.7 [57.4, 75.2] 24.6 [18.3, 31.3]
+Comparison
+∆SY
+95% CI
+GOPR-CAD–Text2CAD
+45.3 [37.9, 52.4]
+GOPR-CAD–Text-to-CadQuery
+50.0 [42.2, 57.5]
+GOPR-CAD–CADFusion
+52.0 [44.1, 59.8]
+GOPR-CAD–NURBGen
+62.0 [54.2, 69.1]
+GOPR-CAD–Qwen3-Coder Direct
+54.4 [45.7, 62.5]
+GOPR-CAD–DeepSeek-V4 Direct
+58.2 [49.7, 66.2]
+Table C2: Bootstrap intervals and pairwise Structural Yield
+margins relative to GOPR-CAD. Every pairwise interval re-
+mains above zero.
+C.3
+Results by Structural Requirement
+Table C3 reports the six structural-check groups with their
+exact valid-B-rep denominators.
+Method
+Bore
+Body
+Coaxial
+Axis
+GOPR-CAD (Ours)
+98/99 (99.0)
+3/4 (75.0) 132/160 (82.5)
+Text2CAD
+58/101 (57.4)
+0/5 (0.0)
+63/161 (39.1)
+Text-to-CQ
+55/92 (59.8)
+1/4 (25.0)
+36/143 (25.2)
+CADFusion
+49/49 (100.0) 1/4 (25.0)
+45/93 (48.4)
+NURBGen
+27/102 (26.5)
+0/5 (0.0)
+42/167 (25.1)
+Qwen Direct
+39/44 (88.6) 3/3 (100.0)
+42/72 (58.3)
+DeepSeek Direct
+36/40 (90.0) 2/2 (100.0)
+29/65 (44.6)
+Method
+Mount
+Holes
+Circular
+Pattern
+Rolling
+Count
+GOPR-CAD (Ours)
+5/5 (100.0) 27/28 (96.4) 18/19 (94.7)
+Text2CAD
+1/4 (25.0)
+4/26 (15.4)
+2/17 (11.8)
+Text-to-CQ
+3/5 (60.0) 11/25 (44.0) 6/15 (40.0)
+CADFusion
+1/1 (100.0)
+5/9 (55.6)
+4/8 (50.0)
+NURBGen
+1/5 (20.0)
+1/28 (3.6)
+0/19 (0.0)
+Qwen Direct
+1/1 (100.0) 7/14 (50.0)
+5/11 (45.5)
+DeepSeek Direct
+3/3 (100.0) 10/11 (90.9)
+4/5 (80.0)
+Table C3: MHCAD results for each structural check, reported
+as passed/eligible checks with Structural Fidelity in paren-
+theses. The two blocks cover all six validated checks reported
+in the main paper.
+D
+Analysis of GOPR-CAD
+D.1
+Design Ablations
+The executable design variants isolate parameter state, op-
+eration granularity, compositional recall, and the strength of
+operation contracts.
+
+
+Variant
+STEP
+SF [95% CI]
+SY [95% CI]
+Full GOPR-CAD
+270/300 89.8 [86.2, 93.1] 82.7 [78.0, 87.1]
+Operation-Internal
+Defaults
+205/300 96.1 [93.0, 98.5] 78.4 [72.7, 83.6]
+Feature-Level
+Operation
+Reference
+283/300 78.8 [73.3, 83.9] 76.0 [70.4, 81.3]
+Part-Family
+Template Recall
+209/300 77.4 [71.8, 83.0] 64.0 [58.2, 69.7]
+Soft-Constraint
+Recall
+173/300 94.7 [91.4, 97.4] 62.9 [55.5, 69.5]
+Free-Text Stages
+10/300
+37.5 (3/8)
+0.9 (3/342)
+Table D1: Complete design-ablation results on MHCAD. The
+first five variants retain the typed executable pipeline. Free-
+Text Stages preserves the staged workflow but replaces typed
+executable state and deterministic compilation with prose
+intermediates followed by direct CadQuery realization. Its
+point estimates are reported without bootstrap intervals.
+Operation-internal defaults increase conditional SF to 96.1
+but reduce STEP coverage and SY to 78.4. Coarser feature
+references reduce structural quality, while part-family recall
+and weaker operation contracts cause the largest losses within
+the typed pipeline.
+Free-Text Stages preserves the four-stage order, stage-
+specific prompts, closed operation documentation, agent
+backbone, decoding configuration, and evaluation proto-
+col. It replaces the typed executable state and determinis-
+tic compilation boundary with prose intermediates followed
+by direct CadQuery realization. This comparison therefore
+evaluates whether staged decomposition remains sufficient
+when intermediate decisions are not maintained as typed exe-
+cutable commitments. It should be interpreted as a boundary-
+level comparison instead of an isolated ablation of any single
+schema or compiler component.
+Table D2 records the matched and removed components
+of this comparison.
+Aspect
+Matched configuration
+Removed
+Skeleton
+and
+prompts
+Same four-stage skeleton
+and stage-specific prompt
+source
+Schema constraints
+only
+Operation
+documenta-
+tion
+Same
+closed
+operation
+documentation
+–
+Backbone and
+decoding
+Qwen3.5-9B, temperature
+0.0, and top-p 1.0
+–
+Evaluation
+Same frozen ground truth,
+gates, checkers, and de-
+nominator rules
+–
+Execution
+boundary
+Same four-stage order and
+CadQuery target
+Typed ledger, node
+schema, typed
+relations, parameter
+graph, and compiler
+Table D2: Alignment of Free-Text Stages with the full
+pipeline. The removed elements all belong to the typed state
+and deterministic compilation boundary.
+Table D3 reports the observed outcome counts for the same
+300 prompts.
+Outcome
+Cases
+Code generation failure
+39
+Execution failure
+251
+Success
+10
+Table D3: Failure attribution for Free-Text Stages over 300
+MHCAD prompts.
+All four stages return outputs for 300/300 prompts, but
+only 10 cases produce valid STEP files. The resulting 0.9%
+SY shows that, under the matched staged workflow, prose
+intermediates followed by direct code realization do not pro-
+vide the delivery reliability of the typed executable pipeline.
+Among the remaining outcomes, 39 fail during code gener-
+ation and 251 fail during execution.
+D.2
+Results Across Agent Backbones
+Only the agent backbone is changed in this study. The oper-
+ation library, prompts, compiler, CAD kernel, and structural
+evaluation remain fixed.
+Agent backbone
+STEP/B-rep
+valid
+SF
+95% CI
+SY
+95% CI
+Qwen3.5-9B
+270/300
+(90.0%)
+89.8
+[86.2, 93.1]
+82.7
+[78.0, 87.1]
+Qwen3.6-27B
+295/300
+(98.3%)
+87.0
+[82.9, 90.7]
+86.0
+[81.7, 89.9]
+Phi-4-14B
+295/300
+(98.3%)
+89.3
+[85.5, 92.6]
+87.4
+[83.3, 91.1]
+Granite 4.1 8B
+294/300
+(98.0%)
+86.5
+[82.6, 90.2]
+84.5
+[80.1, 88.6]
+Nemotron-Nano-12B-v2
+253/300
+(84.3%)
+93.6
+[90.4, 96.5]
+77.2
+[70.8, 83.3]
+Table D4: Results across agent backbones with bootstrap
+confidence intervals. STEP and B-rep-valid counts coincide
+for every backbone; the final row is NVIDIA Nemotron-
+Nano-12B-v2.
+All five backbones use the same structured interface. Dif-
+ferences between SF and SY reflect valid-output coverage.
+E
+Generalization to CADPrompt
+CADPrompt is used as an independently authored prompt
+source. The main paper reports the compact structural com-
+parison; this section documents subset construction and com-
+plete counts.
+E.1
+Subset Construction
+The structural subset of 30 cases is selected using prompt
+scope and checker applicability, independently of model out-
+puts and evaluation results. Table E1 summarizes the retained
+cases and applicable checks.
+E.2
+Exact Results
+Table E2 gives the complete artifact and structural counts for
+the selected subset.
+
+
+Group
+Item
+Count
+Overall
+Total CADPrompt cases
+200
+Overall
+Kept single mechanical structural
+cases
+30
+Overall
+Removed
+170
+Kept family
+Bored cylindrical part
+8
+Kept family
+Fastener like single part
+1
+Kept family
+Pipe or flange like single part
+5
+Kept family
+Plate with holes
+3
+Kept family
+Ring, washer, or bushing like
+13
+Removed reason
+No applicable validated structural
+check
+165
+Removed reason
+Outside single standard part scope
+3
+Removed reason
+Abstract sketch profile
+1
+Removed reason
+Nonmechanical furniture or toy like
+object
+1
+Validated check
+Central bore presence
+23
+Validated check
+Coaxial annular axis
+18
+Validated check
+Mounting hole count
+3
+Validated check
+Simple circular pattern
+3
+Table E1: Construction of the 30 case CADPrompt structural
+subset.
+Method
+STEP found/
+reimp./cases
+B-rep
+valid
+SF
+SY
+GOPR-CAD (Ours)
+30/30/30
+30/30 41/47 41/47
+Text2CAD
+30/30/30
+30/30 17/47 17/47
+Text-to-CQ
+5/5/30
+5/30
+3/8
+3/47
+CADFusion
+26/26/30
+26/30 32/40 32/47
+Qwen Direct
+25/25/30
+25/30 24/41 24/47
+Table E2: Exact CADPrompt results on the structural subset
+of 30 cases. SF and SY percentages appear in the main-paper
+subset figure.
+E.3
+Results by Structural Requirement
+Table E3 provides the available per-check breakdowns behind
+the aggregate comparison.
+Method
+Bore
+Coaxial
+Axis
+Mount
+Holes
+Circular
+Pattern
+GOPR-CAD (Ours)
+22/23
+17/18
+1/3
+1/3
+Text2CAD
+10/23
+7/18
+0/3
+0/3
+Text-to-CQ
+2/3
+1/3
+0/1
+0/1
+CADFusion
+17/19
+11/15
+2/3
+2/3
+Table E3: Available CADPrompt passed/eligible counts by
+structural requirement. Aggregate Qwen Direct results are
+reported in Table E2.
+The transferred subset contains 47 checks. GOPR-CAD
+passes 41, including 22 of 23 bore checks and 17 of 18
+coaxial axis checks. The mounting hole and pattern groups
+each contain only three checks and should be interpreted with
+their small denominators.
+F
+Implementation Contracts and Algorithms
+This section specifies the structured interfaces and determin-
+istic procedures used by GOPR-CAD. Design, Recall, and
+Relation use structured agent outputs. Parameter completion
+and CAD realization follow procedures defined for each op-
+eration.
+F.1
+Stage Contracts
+Stage
+Interface contract
+Design
+Input: requirement and benchmark metadata.
+Output: construction intent record D. Preserve
+dimensions, counts, visible roles, and relation cues;
+leave operation selection to Recall.
+Recall
+Input: D and allowed operations. Output: operation
+nodes GO. Select operations from the library and
+link every node to requirement evidence.
+Relation
+Input: D, operation nodes, and relation cues.
+Output: typed relation graph GR. Use supported
+relation types and make ownership, alignment,
+containment, and repeated layout explicit.
+Parameters
+Input: D, GR, operation interfaces, and value
+domains. Output: parameterized graph GP . Resolve
+required values with deterministic operation rules
+and retain unresolved values as typed errors.
+Table F1: Contracts for the four GOPR-CAD stages.
+Table F1 separates each stage’s input, structured out-
+put, and validity conditions. The implementation labels are
+on_face, coaxial, patterned_about, contains,
+and adjacent. In the pipeline figure, hosted_on,
+coaxial_with,
+and
+share_layout
+are
+readable
+aliases for host-face, coaxial, and repeated-layout relations.
+Relation edges resolve hosts, selectors, execution dependen-
+cies, and parameter propagation before compilation. The
+compiler then consumes the resolved operation identities,
+selector bindings, and parameter dictionaries.
+
+
+F.2
+Structured Output Schemas
+Stage
+Compact schema
+Design
+{ part_summary,
+visible_mechanical_roles,
+construction_outline,
+relation_hints, parameter_hints,
+uncertain_items }
+Recall
+{ operation_nodes,
+typed_missing_roles,
+coverage_audit }
+Relation
+{ relations,
+missing_required_relations,
+relation_audit }
+Parameters
+{ parameter_bindings,
+typed_parameter_errors }
+Table F2: Compact schemas for the four GOPR-CAD stages.
+F.3
+GOPR-CAD Inference Algorithm
+Algorithm F1 GOPR-CAD inference for one requirement
+Require: Requirement x, operation library O, compiler C, CAD
+kernel K
+Ensure: CAD model y or a structured failure record
+1: D ←Φθ
+D(x) {represent construction intent}
+2: GO ←Φθ
+O(D, O) {select executable operations}
+3: if a required construction role has no supported operation then
+4:
+record a typed missing role
+5: end if
+6: GR ←Φθ
+R(D, GO) {add supported mechanical relations}
+7: P ←∅
+8: for dependency level ℓ= 0 to L do
+9:
+P (ℓ) ←Φ(ℓ)
+P (D, GR, V (ℓ), P (<ℓ))
+10:
+P ←P ∪P (ℓ)
+11: end for
+12: GP ←(VO, ER, P, α)
+13: if GP does not satisfy operation contracts or parameter com-
+pleteness then
+14:
+return structured graph failure record
+15: end if
+16: Π ←C(GP )
+17: y ←K(Π)
+18: if execution succeeds then
+19:
+export CAD artifacts
+20:
+return y
+21: else
+22:
+return structured execution failure record
+23: end if
+Given the completed graph state, CAD realization is fully
+deterministic.
+F.4
+Structural Evaluation Algorithm
+Algorithm F2 STEP/B-rep structural evaluation
+Require: Generated artifacts, structural records {Ai}, CAD ker-
+nel, structural checkers
+Ensure: STEP, SF, SY, and diagnostic counts
+1: for each prompt i do
+2:
+determine whether a STEP file is present
+3:
+if STEP is missing then
+4:
+set vi ←0 and all applicable passes to zero
+5:
+continue
+6:
+end if
+7:
+reimport the STEP file and test B-rep validity
+8:
+if the B-rep is invalid then
+9:
+set vi ←0 and all applicable passes to zero
+10:
+continue
+11:
+end if
+12:
+set vi ←1
+13:
+for each j ∈Ai do
+14:
+run checker j with the shared tolerance settings
+15:
+store passij ∈{0, 1}
+16:
+end for
+17: end for
+18: compute SF over checks attached to valid B-reps
+19: compute SY over all applicable checks
+20: report per-check numerators, denominators, and output failures
+The evaluator computes SF and SY exactly as defined in
+Section B while retaining the diagnostic counts reported in
+Appendix C.

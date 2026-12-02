@@ -41,17 +41,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-09-30 ~ 2026-10-29</span>
+      <span class="dpr-home-dashboard-kicker">2026-11-03 ~ 2026-12-02</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
     <strong class="dpr-home-dashboard-count">共 13 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>3</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>10</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>5</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>8</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-10-29 05:54:15 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-02 09:21:56 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -62,7 +62,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>本期从 13 篇论文中精读 3 篇、速读 10 篇，重点放在 CAD 生成与视觉理解方向。最值得看的是两篇 9.0 分精读：一篇用协同多任务对齐和空间感知强化学习生成参数化 CAD 模型，另一篇用模板拟合做全景符号定位。建议普通读者先读这两篇精读，再按兴趣浏览 CAD 分割与评测基准类速读。</p>
+<p>本周期完成 13 篇 CAD 与多模态论文的筛选，精读 5 篇、速读 8 篇。最值得关注的是 OrthoLatentCAD 的正交空间潜在表示和 CivilCADBench 的土木工程图纸评测，两篇均获 9.0 分。建议普通读者优先看这两篇，再按需补充 B-Rep 与基准类速读论文。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -71,12 +71,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">3 篇</strong>
+    <strong class="dpr-home-dashboard-count">5 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Rethinking Human Intent-to-CAD: Parametric CAD Model Generation via Cooperative Multi-Task Alignment and Spatial-Aware Reinforcement Learning">Rethinking Human Intent-to-CAD: Parametric CAD Model Generation via Cooperative Multi-Task Alignment and Spatial-Aware Reinforcement Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="TempFit: Panoptic Symbol Spotting via Template Fitting">TempFit: Panoptic Symbol Spotting via Template Fitting</span></li><li><span class="dpr-home-dashboard-paper-title" title="LED-BENCH: A Benchmark for Large-format Engineering Drawing Understanding">LED-BENCH: A Benchmark for Large-format Engineering Drawing Understanding</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="OrthoLatentCAD: Orthographic Spatial Latents for Hand-Drawn CAD Program Generation">OrthoLatentCAD: Orthographic Spatial Latents for Hand-Drawn CAD Program Generation</span></li><li><span class="dpr-home-dashboard-paper-title" title="CivilCADBench: Benchmarking Multimodal LLMs for Understanding, Reconstructing, and Designing Civil Engineering Drawing Sets">CivilCADBench: Benchmarking Multimodal LLMs for Understanding, Reconstructing, and Designing Civil Engineering Drawing Sets</span></li><li><span class="dpr-home-dashboard-paper-title" title="SixthView: A Benchmark for Hidden-View Reconstruction and 3D Assembly Reasoning">SixthView: A Benchmark for Hidden-View Reconstruction and 3D Assembly Reasoning</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">cad-spatial <strong>3</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">cad-spatial <strong>5</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -84,12 +84,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">10 篇</strong>
+    <strong class="dpr-home-dashboard-count">8 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="A Real-World CAD Segmentation Benchmark: Comparing Rule-Based and Learning-Based Approaches through Hole Detection">A Real-World CAD Segmentation Benchmark: Comparing Rule-Based and Learning-Based Approaches through Hole Detection</span></li><li><span class="dpr-home-dashboard-paper-title" title="Assessing the CAD Capabilities of General-Purpose AI Models: A Case Study of GPT-6 Astra">Assessing the CAD Capabilities of General-Purpose AI Models: A Case Study of GPT-6 Astra</span></li><li><span class="dpr-home-dashboard-paper-title" title="IndustrialCAD-1400: Benchmarking Detailed Industrial Assemblies from Text">IndustrialCAD-1400: Benchmarking Detailed Industrial Assemblies from Text</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="PySWBench: A Native CAD Generation Benchmark with Agentic Evaluation">PySWBench: A Native CAD Generation Benchmark with Agentic Evaluation</span></li><li><span class="dpr-home-dashboard-paper-title" title="GOPR-CAD: Graph-of-Operations Progressive Reasoning for CAD Generation">GOPR-CAD: Graph-of-Operations Progressive Reasoning for CAD Generation</span></li><li><span class="dpr-home-dashboard-paper-title" title="BRepA: Graph-Based B-Rep Pretraining for Unified CAD Understanding and Generation">BRepA: Graph-Based B-Rep Pretraining for Unified CAD Understanding and Generation</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">cad-spatial <strong>10</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">cad-spatial <strong>8</strong></span></div>
 </section>
 </div>
 

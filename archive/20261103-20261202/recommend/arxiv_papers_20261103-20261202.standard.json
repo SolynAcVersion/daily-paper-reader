@@ -1,0 +1,530 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-02T09:12:57.022617+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 5,
+    "deep_cap": 6,
+    "deep_selected": 5,
+    "quick_candidates": 8,
+    "quick_skim_target": 11,
+    "quick_selected": 8
+  },
+  "deep_dive": [
+    {
+      "id": "2611.28646v1",
+      "source": "arxiv",
+      "title": "OrthoLatentCAD: Orthographic Spatial Latents for Hand-Drawn CAD Program Generation",
+      "abstract": "Freehand orthographic drawings capture early design intent, yet recovering executable sketch--extrude CAD programs from raster front, right, and top views remains challenging: noisy, dimension-free 2D layouts must be reconciled into an ordered construction history. We introduce Hand2CAD, a benchmark of 215K ABC-derived synthetic orthographic-drawing--CAD program pairs and 1,000 real three-view sets drawn by CAD-trained participants. Recovering CAD programs from orthographic drawings requires both cross-view geometric reasoning and alignment between visual features and program representations. We propose OrthoLatentCAD to address these two challenges. It fuses local geometry with global context on canonical planes, exchanges evidence between paired plane lines indexed by the same shared-axis coordinate, and maps the spatial representation to ordered program latents through queries inherited from a frozen CAD autoencoder. Across the evaluated one- to three-view configurations, OrthoLatentCAD outperforms protocol-matched baselines in procedural accuracy, compiled geometry, and CAD-kernel validity while benefiting from additional views. Without real-data fine-tuning, it also outperforms the baselines on held-out real drawings. We will release the dataset, code, and evaluation scripts.",
+      "authors": [
+        "Xiaolei Zhou",
+        "Xinjie Zhu",
+        "Chuangjie Fang",
+        "Chenyu Wang",
+        "Jianwei Zheng"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-11-21T08:20:43+00:00",
+      "link": "https://arxiv.org/pdf/2611.28646v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "cross-view geometric reasoning from orthographic views to CAD programs",
+      "llm_evidence_cn": "从正交视图到CAD程序的跨视图几何推理",
+      "llm_evidence": "从正交视图到CAD程序的跨视图几何推理",
+      "canonical_evidence": "从正交视图到CAD程序的跨视图几何推理",
+      "llm_tldr_en": "Proposes OrthoLatentCAD and the Hand2CAD benchmark to recover executable sketch-extrude CAD programs from hand-drawn front, right and top orthographic views via cross-view geometric reasoning.",
+      "llm_tldr_cn": "针对从手绘正交三视图恢复可执行CAD程序时布局含噪、缺少尺寸且需协调构造历史的问题，本文提出OrthoLatentCAD方法并构建Hand2CAD基准。方法在规范平面上融合局部几何与全局上下文，并在视图间交换证据，实现跨视图几何推理与视觉特征到程序表示的对齐。基准含21.5万合成对与1000组真实三视图，验证了方法的有效性。",
+      "llm_tldr": "针对从手绘正交三视图恢复可执行CAD程序时布局含噪、缺少尺寸且需协调构造历史的问题，本文提出OrthoLatentCAD方法并构建Hand2CAD基准。方法在规范平面上融合局部几何与全局上下文，并在视图间交换证据，实现跨视图几何推理与视觉特征到程序表示的对齐。基准含21.5万合成对与1000组真实三视图，验证了方法的有效性。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "reasoning about spatial relationships in CAD drawings and models",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.28853v1",
+      "source": "arxiv",
+      "title": "CivilCADBench: Benchmarking Multimodal LLMs for Understanding, Reconstructing, and Designing Civil Engineering Drawing Sets",
+      "abstract": "Civil infrastructure is designed, built, and maintained through engineering drawing sets, yet preparing and revising them remains labour-intensive and calls for automation. Multimodal large language models (MLLMs) are promising candidates, but assessing them requires a benchmark grounded in real engineering practice. We introduce CivilCADBench, a benchmark for understanding, reconstructing, and designing civil engineering drawing sets, built from real infrastructure drawings and source CAD files containing over 250,000 CAD entities. Unlike parametric 3D CAD models, these drawings are dense, layered, and multi-sheet; and since prints are lossy projections with no pixel trace of layers, a file can print correctly yet remain wrongly organised. CivilCADBench comprises three task families of increasing difficulty: understanding tasks are evaluated with 2,183 expert-reviewed questions ranging from single sheets to whole sets, while reconstruction and design tasks are agentic, requiring models to rebuild printed pages as editable CAD files, either as single pages or entire drawing sets, and to produce new designs. These tasks are performed across 232 pages, 28 sets, and 19 design tasks, and evaluated by a deterministic scorer that compares model outputs with the designers' source files on geometry, layers, text, and dimensions. We evaluate seven frontier MLLMs on CivilCADBench, and find that they read and redraw printed content accurately but recover the file structure poorly: the best model scores above 90% in understanding and single-page reconstruction, yet only 60% on layer assignment and 48% on design. Grounded in real engineering practice, CivilCADBench exposes both the capabilities and the limitations of frontier models in professional civil engineering, laying a foundation for next-generation models and agentic systems for intelligent civil engineering.",
+      "authors": [
+        "Zelin Zheng",
+        "Difei Wu",
+        "Xinyan Liu",
+        "Minghong Chen",
+        "Antoni B. Chan",
+        "Difan Zou"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.SE"
+      ],
+      "published": "2026-11-21T15:08:36+00:00",
+      "link": "https://arxiv.org/pdf/2611.28853v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "benchmark for MLLMs understanding engineering drawing sets and CAD files",
+      "llm_evidence_cn": "面向多模态大模型理解工程图纸与CAD文件的基准",
+      "llm_evidence": "面向多模态大模型理解工程图纸与CAD文件的基准",
+      "canonical_evidence": "面向多模态大模型理解工程图纸与CAD文件的基准",
+      "llm_tldr_en": "Introduces CivilCADBench, a benchmark built from real civil engineering drawing sets and CAD files with over 250,000 entities, to evaluate MLLMs on understanding, reconstructing and designing drawings.",
+      "llm_tldr_cn": "针对土木工程图纸集准备与修订依赖人工、缺乏贴近实践评测基准的问题，本文提出CivilCADBench。该基准基于真实基础设施图纸与含逾25万个CAD实体的源文件构建，涵盖密集、分层、多图幅的图纸理解、重建与设计任务。它揭示了打印图为无损投影带来的信息缺失等挑战，为工程图纸的机器理解与自动生成提供了系统评测平台。",
+      "llm_tldr": "针对土木工程图纸集准备与修订依赖人工、缺乏贴近实践评测基准的问题，本文提出CivilCADBench。该基准基于真实基础设施图纸与含逾25万个CAD实体的源文件构建，涵盖密集、分层、多图幅的图纸理解、重建与设计任务。它揭示了打印图为无损投影带来的信息缺失等挑战，为工程图纸的机器理解与自动生成提供了系统评测平台。",
+      "llm_tags": [
+        "query:cad-spatial:composite"
+      ],
+      "matched_query_tag": "query:cad-spatial:composite",
+      "matched_query_text": "Papers central to 2D cad 生成和图纸（2d drawing）视觉理解（VQA）, especially work that connects or combines: b; reasoning about spatial relationships in CAD drawings and models; visual understanding and interpretation of CAD drawings; recognition of geometric elements and symbols in CAD drawings; parsing and understanding CAD images and blueprints; Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?; Visual question answering on engineering drawings and CAD models.",
+      "matched_requirement_id": "req-composite-cad-spatial",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.23891v1",
+      "source": "arxiv",
+      "title": "SixthView: A Benchmark for Hidden-View Reconstruction and 3D Assembly Reasoning",
+      "abstract": "Inferring the unseen side of a 3D assembly requires reasoning about part placement and occlusion. Different assemblies can match the observed views while producing different hidden views, leaving the target ambiguous. We introduce SixthView, a benchmark in which models predict a sixth orthographic view from five observed views and information about the component shapes. The benchmark contains 602 synthetic polycube assemblies with 2--10 parts and requires a dense grid of part labels for the missing view, allowing both exact-view and cell-level evaluation. For each item, we exhaustively verify that all legal assemblies consistent with the exact component geometry and observed label grids yield the same target view. With these inputs, the task tests symbolic assembly and coordinate reasoning. The image-only variants additionally require shape recovery from rendered views, where occlusion can make different 3D shapes look identical. We evaluate three vision-language models under four input conditions. Across 552 items with complete evaluations, exact-grid accuracy with images plus exact text ranges from 33.2% to 85.4%. Adding exact text to separate images improves accuracy by 19.7--63.0 percentage points, whereas adding images to exact text changes it by only $-0.5$ to $+2.1$ points. Separate image panels outperform a merged sheet by 6.7--11.1 points. The results show that performance depends strongly on access to exact symbolic information, with little further improvement from images once the geometry is specified. GitHub: https://github.com/facebookresearch/sixthview_benchmark",
+      "authors": [
+        "Pooya Khosravi",
+        "Jen-Feng Chang",
+        "Fnu Pramono"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.AI"
+      ],
+      "published": "2026-11-18T05:42:33+00:00",
+      "link": "https://arxiv.org/pdf/2611.23891v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "predict sixth orthographic view from five views for assembly reasoning",
+      "llm_evidence_cn": "由五个正交视图预测第六视图并做装配推理",
+      "llm_evidence": "由五个正交视图预测第六视图并做装配推理",
+      "canonical_evidence": "由五个正交视图预测第六视图并做装配推理",
+      "llm_tldr_en": "SixthView is a benchmark requiring models to predict a sixth orthographic view from five observed views plus component shapes, with 602 synthetic polycube assemblies and exhaustively verified unambiguous targets.",
+      "llm_tldr_cn": "从正交视图推断三维装配体的隐藏一侧存在歧义：不同装配可能匹配相同观测却给出不同隐藏视图。作者构建SixthView基准，要求模型由五个正交视图与零件形状信息预测第六视图，含602个2至10零件的合成多立方体装配，并提供密集零件标签网格。基准支持精确视图与单元级两种评测，且对每项穷举验证所有合法装配均产生同一目标视图。这为从工程视图进行空间与装配推理提供了可验证的评测平台。",
+      "llm_tldr": "从正交视图推断三维装配体的隐藏一侧存在歧义：不同装配可能匹配相同观测却给出不同隐藏视图。作者构建SixthView基准，要求模型由五个正交视图与零件形状信息预测第六视图，含602个2至10零件的合成多立方体装配，并提供密集零件标签网格。基准支持精确视图与单元级两种评测，且对每项穷举验证所有合法装配均产生同一目标视图。这为从工程视图进行空间与装配推理提供了可验证的评测平台。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.24681v1",
+      "source": "arxiv",
+      "title": "DrawScore: Evaluating Generated CAD Models against Engineering Drawings",
+      "abstract": "Automatic CAD generation is commonly evaluated with volumetric IoU, Chamfer Distance, and surface F-score, which barely penalize local errors that occupy only a small fraction of a part's volume or surface area, such as a misplaced hole or a slot on the wrong face, even though such errors are critical to manufacturing. We formalize these metrics in a unified integral form and show that the weight of a local error decays as the $(k+q)$-th power of its size, where $k$ is the dimension of the integration domain and $q$ is determined by the penalty function. Guided by this analysis, we propose DrawScore, which projects both models into three orthographic views with visible and hidden lines, as in engineering drawings, and applies a saturating penalty along the projected curves, so that the weight of a local error decays only linearly. Controlled experiments confirm the predicted decay orders, and on outputs of existing CAD generation agents, DrawScore exposes errors in outputs that IoU rates as nearly perfect. DrawScore further improves generation as a reinforcement learning reward and, for CAD generation from engineering drawings, serves as a test-time verifier without 3D ground truth or an additional reward model. Our code is available at https://github.com/UESTC-Simon/DrawScore.",
+      "authors": [
+        "Haorui Chen",
+        "Shiteng Lu",
+        "Zhanyu Guo",
+        "Zaixi Li",
+        "Yunhe Ni",
+        "Yaosong Du",
+        "Yichen Xiang",
+        "Xiande Huang",
+        "Rui Huang"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.SE"
+      ],
+      "published": "2026-11-18T16:14:30+00:00",
+      "link": "https://arxiv.org/pdf/2611.24681v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "projects CAD models into orthographic views with visible and hidden lines, like engineering drawings, to score against drawings",
+      "llm_evidence_cn": "将CAD模型投影为含可见线与隐藏线的三视图，与工程图对比评分",
+      "llm_evidence": "将CAD模型投影为含可见线与隐藏线的三视图，与工程图对比评分",
+      "canonical_evidence": "将CAD模型投影为含可见线与隐藏线的三视图，与工程图对比评分",
+      "llm_tldr_en": "DrawScore shows volume/surface metrics miss small but critical local errors, so it projects CAD models into engineering-drawing-style orthographic views with visible and hidden lines and applies a saturating penalty to score local features.",
+      "llm_tldr_cn": "现有CAD生成评估依赖体积IoU、倒角距离等指标，难以惩罚错位孔、错面槽等占比极小却关键的局部错误。作者将此类度量统一为积分形式，分析局部误差权重随尺寸幂次衰减的规律，并提出DrawScore：把模型投影为含可见线与隐藏线的三视图，按工程图方式施加饱和惩罚。该方法能更敏感地反映制造关键缺陷，为CAD生成提供了贴近工程图纸语义的评估手段。",
+      "llm_tldr": "现有CAD生成评估依赖体积IoU、倒角距离等指标，难以惩罚错位孔、错面槽等占比极小却关键的局部错误。作者将此类度量统一为积分形式，分析局部误差权重随尺寸幂次衰减的规律，并提出DrawScore：把模型投影为含可见线与隐藏线的三视图，按工程图方式施加饱和惩罚。该方法能更敏感地反映制造关键缺陷，为CAD生成提供了贴近工程图纸语义的评估手段。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.29309v1",
+      "source": "arxiv",
+      "title": "Counting Symbols on Technical Drawings: A Benchmark and Verified Rewards for MLLMs",
+      "abstract": "Today's MLLMs can count objects in natural images. However, when asking them how many bolt holes appear in a mechanical drawing or how many nitrogen atoms are in a chemical structure, they often struggle. Counting in technical drawings remains challenging, as objects can be small, densely packed, or even implied by drawing conventions. To study this problem, we introduce CountDrawBench, a benchmark including floor plans, electrical schematics, mechanical drawings, and molecular structures, with 1,574 counting questions and instance-level annotations where available. Besides evaluation, we introduce Code-Verified RL, a reinforcement learning framework that teaches MLLMs to count with executable feedback. Our method combines three complementary rewards: a count reward that checks the final answer, an instance-matching reward that verifies object locations, and a zoom-based reward that checks counting consistency across local image regions. All three are integrated into a unified GRPO objective. Extensive experiments reveal that even leading MLLMs struggle on CountDrawBench, with the best evaluated model achieving only 59.3% accuracy. Our method improves Qwen3.5-9B from 49.3% to 54.3% accuracy, outperforming all evaluated open-source baselines. These results establish CountDrawBench as a challenging testbed for technical drawing understanding and demonstrate the value of code-verified rewards in these tasks. Code and data will be released upon acceptance.",
+      "authors": [
+        "Junxian Li",
+        "Ruixuan Yang",
+        "Zhenhua Xu"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.CL"
+      ],
+      "published": "2026-11-22T08:14:07+00:00",
+      "link": "https://arxiv.org/pdf/2611.29309v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "Counting symbols and elements on mechanical drawings, schematics and floor plans",
+      "llm_evidence_cn": "在机械图纸、电路图和平面图上计数符号与元素",
+      "llm_evidence": "在机械图纸、电路图和平面图上计数符号与元素",
+      "canonical_evidence": "在机械图纸、电路图和平面图上计数符号与元素",
+      "llm_tldr_en": "The paper introduces CountDrawBench to test MLLMs on counting symbols in technical drawings like mechanical drawings and schematics, and proposes Code-Verified RL that teaches models to count with executable feedback.",
+      "llm_tldr_cn": "针对多模态大模型在技术图纸中计数符号（如机械图纸螺栓孔、化学结构氮原子）困难的问题，本文构建了CountDrawBench基准，涵盖平面图、电路图、机械图纸与分子结构，含1574个计数问题及实例级标注。除评测外，作者提出Code-Verified RL框架，利用可执行反馈训练模型进行计数。实验显示该强化学习方法能有效提升计数准确率。该工作揭示了图纸符号识别的难点并提供了基准与训练手段。",
+      "llm_tldr": "针对多模态大模型在技术图纸中计数符号（如机械图纸螺栓孔、化学结构氮原子）困难的问题，本文构建了CountDrawBench基准，涵盖平面图、电路图、机械图纸与分子结构，含1574个计数问题及实例级标注。除评测外，作者提出Code-Verified RL框架，利用可执行反馈训练模型进行计数。实验显示该强化学习方法能有效提升计数准确率。该工作揭示了图纸符号识别的难点并提供了基准与训练手段。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "recognition of geometric elements and symbols in CAD drawings",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.40526v1",
+      "source": "arxiv",
+      "title": "PySWBench: A Native CAD Generation Benchmark with Agentic Evaluation",
+      "abstract": "Large language models (LLMs) and agents can now generate CAD models from text descriptions and engineering drawings, making the assessment of their modeling capabilities increasingly important. Geometric similarity captures overall shape differences but reveals little about whether specific design requirements are met or where modeling errors arise. We introduce PySWBench, a native CAD benchmark for common mechanical parts, covering text-to-CAD, drawing-to-CAD, and within-family modification. Our data pipeline recovers modeling programs from SolidWorks parts and verifies the rebuilt models, while PySW provides tools for modeling and inspection. An evaluation agent combines programs, execution logs, and native models to check design requirements, assess six process dimensions, and trace error sources and their downstream effects. We evaluate seven LLMs on 150 parts and 40 modification tasks, alongside two models paired with two agent harnesses. All models achieve lower requirement satisfaction on drawings than on text, with requirement interpretation and dimension setting as shared weaknesses. Process analysis links some dimensional and contour errors to misunderstood requirements and shows how planning errors affect subsequent feature construction. Feedback-based revisions improve satisfaction, but gains depend on the model-harness pairing and can come with new errors. Against human annotations, our evaluator achieves accuracies of 99.35% and 93.67% on two test sets, with the lowest miss and false-alarm rates among the evaluated methods.",
+      "authors": [
+        "Hui Deng",
+        "Sicheng He",
+        "Jintao Li",
+        "Chen Zhang",
+        "Peiji Li",
+        "Shui Yu",
+        "Yun Li"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-30T06:05:30+00:00",
+      "link": "https://arxiv.org/pdf/2611.40526v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "native CAD benchmark covering text-to-CAD and drawing-to-CAD with agentic evaluation of design requirements",
+      "llm_evidence_cn": "原生CAD基准，涵盖文本到CAD与图纸到CAD，并用智能体评估设计需求",
+      "llm_evidence": "原生CAD基准，涵盖文本到CAD与图纸到CAD，并用智能体评估设计需求",
+      "canonical_evidence": "原生CAD基准，涵盖文本到CAD与图纸到CAD，并用智能体评估设计需求",
+      "llm_tldr_en": "PySWBench introduces a native CAD benchmark for mechanical parts spanning text-to-CAD, drawing-to-CAD and modification, using a data pipeline that recovers SolidWorks modeling programs and an agent that checks design requirements.",
+      "llm_tldr_cn": "大模型已能从文本和工程图生成CAD模型，但几何相似度难以判断具体设计需求是否满足、错误出在哪里。作者提出PySWBench，面向常见机械零件构建原生CAD基准，覆盖文本到CAD、图纸到CAD与族内修改，其数据管线从SolidWorks零件恢复建模程序并验证重建模型。配合PySW工具与评估智能体，可结合程序、执行日志与模型检查设计需求，使CAD生成评估更贴近工程设计意图。",
+      "llm_tldr": "大模型已能从文本和工程图生成CAD模型，但几何相似度难以判断具体设计需求是否满足、错误出在哪里。作者提出PySWBench，面向常见机械零件构建原生CAD基准，覆盖文本到CAD、图纸到CAD与族内修改，其数据管线从SolidWorks零件恢复建模程序并验证重建模型。配合PySW工具与评估智能体，可结合程序、执行日志与模型检查设计需求，使CAD生成评估更贴近工程设计意图。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "Visual question answering on engineering drawings and CAD models",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.11470v1",
+      "source": "arxiv",
+      "title": "GOPR-CAD: Graph-of-Operations Progressive Reasoning for CAD Generation",
+      "abstract": "Generating accurate CAD models requires substantial engineering expertise and careful control of geometry, topology, and mechanical constraints. Text-to-CAD aims to simplify this process, but current LLM-based methods often generate CAD programs directly. Language models remain unreliable when producing long code while coordinating coupled geometric, topological, and dimensional constraints. Consequently, executable programs may still produce structurally incorrect models, which execution rate and rendered appearance may fail to reveal. To address these limitations, we propose GOPR-CAD, an agentic Text-to-CAD pipeline based on Graph-of-Operations Progressive Reasoning. A language model acts as a decision agent over encapsulated CAD operations and progressively constructs an executable operation graph, which a deterministic compiler converts into the final CAD model. This separation requires no additional training and supports different language models. To evaluate structural fidelity, we construct MHCAD, a benchmark of 300 standard mechanical part requirements derived from Machinery's Handbook. Their explicit structures enable reference-free STEP/B-rep evaluation. GOPR-CAD achieves 82.7% Structural Yield on MHCAD, and 87.2% Structural Yield on an external CADPrompt subset.",
+      "authors": [
+        "Yitian Pang",
+        "Yifan Li",
+        "Xiaowei Yue",
+        "Li Zheng"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-08T16:07:56+00:00",
+      "link": "https://arxiv.org/pdf/2611.11470v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "agentic Text-to-CAD generation with graph-of-operations progressive reasoning",
+      "llm_evidence_cn": "基于操作图渐进推理的智能体式文本到CAD生成",
+      "llm_evidence": "基于操作图渐进推理的智能体式文本到CAD生成",
+      "canonical_evidence": "基于操作图渐进推理的智能体式文本到CAD生成",
+      "llm_tldr_en": "GOPR-CAD replaces unreliable direct CAD code generation with an agentic pipeline where an LLM acts as a decision agent over encapsulated CAD operations organized as a graph of operations for progressive reasoning.",
+      "llm_tldr_cn": "针对现有基于大语言模型的文本到CAD方法在协调几何、拓扑与尺寸约束时容易生成结构错误模型的问题，本文提出GOPR-CAD，让语言模型作为决策智能体，在封装好的CAD操作与程序上以操作图形式进行渐进推理。该智能体式流水线缓解了长代码生成的不稳定性，使生成结果在结构与约束一致性上更可靠，为可控CAD生成提供了新思路。",
+      "llm_tldr": "针对现有基于大语言模型的文本到CAD方法在协调几何、拓扑与尺寸约束时容易生成结构错误模型的问题，本文提出GOPR-CAD，让语言模型作为决策智能体，在封装好的CAD操作与程序上以操作图形式进行渐进推理。该智能体式流水线缓解了长代码生成的不稳定性，使生成结果在结构与约束一致性上更可靠，为可控CAD生成提供了新思路。",
+      "llm_tags": [
+        "query:cad-spatial:composite"
+      ],
+      "matched_query_tag": "query:cad-spatial:composite",
+      "matched_query_text": "Papers central to 2D cad 生成和图纸（2d drawing）视觉理解（VQA）, especially work that connects or combines: b; reasoning about spatial relationships in CAD drawings and models; visual understanding and interpretation of CAD drawings; recognition of geometric elements and symbols in CAD drawings; parsing and understanding CAD images and blueprints; Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?; Visual question answering on engineering drawings and CAD models.",
+      "matched_requirement_id": "req-composite-cad-spatial",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.22903v1",
+      "source": "arxiv",
+      "title": "BRepA: Graph-Based B-Rep Pretraining for Unified CAD Understanding and Generation",
+      "abstract": "Boundary representation (B-Rep) of CAD models encodes geometric primitives and their relations as a graph structure, enabling efficient shape modeling within CAD software. Learning on B-Reps for downstream tasks, such as segmentation and novel shape generation, requires specialized neural network designs. Moreover, performance improvements and accelerated training can be achieved with effective pretraining strategies, which is particularly important for tasks with limited labeled B-Rep data. In this paper, we introduce BRepA, a unified self-supervised pretraining framework that explicitly reconstructs both the geometry and topology of B-Rep objects via graph-based modeling. By learning from large-scale unlabeled CAD data only once, BRepA produces representations that generalize across tasks and significantly enhance both discriminative and generative learning. On segmentation tasks, BRepA demonstrates remarkable data efficiency. For instance, with only 1% labeled samples, BRepA pretraining improves mIoU by 32.52% compared to models trained from scratch. On generative tasks, aligning diffusion model representations with pretrained BRepA features substantially accelerates convergence, achieving nearly 2 times faster training while improving generation quality under the same computational budget, despite the diffusion model being roughly 20 times larger than BRepA. Overall, our results show that geometry- and topology-aware B-Rep pretraining provides a powerful foundation for both understanding and generating CAD structures, serving as a versatile representation backbone for diverse downstream applications. We will release the code to facilitate future research.",
+      "authors": [
+        "Dekai Zhu",
+        "Zhaiyu Chen",
+        "Stefan Gavranovic",
+        "Slobodan Ilic"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.GR"
+      ],
+      "published": "2026-11-17T15:08:35+00:00",
+      "link": "https://arxiv.org/pdf/2611.22903v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "graph modeling of B-Rep geometry and topology for CAD understanding",
+      "llm_evidence_cn": "以图建模B-Rep几何与拓扑用于CAD理解",
+      "llm_evidence": "以图建模B-Rep几何与拓扑用于CAD理解",
+      "canonical_evidence": "以图建模B-Rep几何与拓扑用于CAD理解",
+      "llm_tldr_en": "Proposes BRepA, a graph-based self-supervised pretraining framework that reconstructs B-Rep geometry and topology for unified CAD understanding and generation under limited labels.",
+      "llm_tldr_cn": "针对B-Rep数据标注稀缺、下游任务需专用网络设计的问题，本文提出BRepA统一自监督预训练框架。该方法以图结构显式重建B-Rep对象的几何与拓扑，仅需在大规模无标注CAD数据上学习一次即可迁移至分割与形状生成等任务。实验表明预训练可提升性能并加速训练，为CAD模型的统一理解与生成提供了有效基础。",
+      "llm_tldr": "针对B-Rep数据标注稀缺、下游任务需专用网络设计的问题，本文提出BRepA统一自监督预训练框架。该方法以图结构显式重建B-Rep对象的几何与拓扑，仅需在大规模无标注CAD数据上学习一次即可迁移至分割与形状生成等任务。实验表明预训练可提升性能并加速训练，为CAD模型的统一理解与生成提供了有效基础。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "reasoning about spatial relationships in CAD drawings and models",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.35067v1",
+      "source": "arxiv",
+      "title": "BRepJEPA: Predictive Self-Supervised Learning on Heterogeneous B-Rep Graphs",
+      "abstract": "We introduce BRepJEPA, the first joint-embedding predictive pretraining method for B-Reps. Unlike existing reconstruction-based methods for CAD, BRepJEPA predicts the latent representations of masked boundary loops, oriented edges, region boundaries, and faces from the rest of the solid. Our targets average normalized states across all layers of an exponential-moving-average teacher, while a sketched isotropic-Gaussian regularizer prevents dimensional collapse. We pretrain on 100k ABC solids and evaluate on four tasks against BRepMAE, Brep2Shape, UV-Net, and Graph-JEPA using their official implementations. BRepJEPA is the strongest of the evaluated frozen encoders on every task, with the largest margins when labels are scarce. Ablations show that multi-depth targets contribute most of the gain and that topology-defined targets provide additional improvements. These results establish latent prediction as an effective means of pretraining B-Rep encoders.",
+      "authors": [
+        "Konstantinos Gkrispanis",
+        "Stavros Nousias",
+        "André Borrmann"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "cs.CV"
+      ],
+      "published": "2026-11-25T16:48:41+00:00",
+      "link": "https://arxiv.org/pdf/2611.35067v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "joint-embedding predictive pretraining on B-Rep CAD solids and geometric entities",
+      "llm_evidence_cn": "面向B-Rep实体与几何元素的联合嵌入预测预训练",
+      "llm_evidence": "面向B-Rep实体与几何元素的联合嵌入预测预训练",
+      "canonical_evidence": "面向B-Rep实体与几何元素的联合嵌入预测预训练",
+      "llm_tldr_en": "BRepJEPA is the first joint-embedding predictive pretraining method for CAD B-Reps, predicting masked boundary loops, edges and faces from the rest of the solid and beating prior encoders on four tasks.",
+      "llm_tldr_cn": "针对现有CAD表示学习多依赖重建式预训练的问题，本文提出BRepJEPA，首次将联合嵌入预测架构用于B-Rep，从实体其余部分预测被掩蔽的边界环、定向边、区域边界与面的隐表示，并用各向同性高斯正则防止维度坍缩。在十万个ABC实体上预训练后，该冻结编码器在四项任务上均优于BRepMAE、UV-Net等基线，且标签稀缺时优势更大。",
+      "llm_tldr": "针对现有CAD表示学习多依赖重建式预训练的问题，本文提出BRepJEPA，首次将联合嵌入预测架构用于B-Rep，从实体其余部分预测被掩蔽的边界环、定向边、区域边界与面的隐表示，并用各向同性高斯正则防止维度坍缩。在十万个ABC实体上预训练后，该冻结编码器在四项任务上均优于BRepMAE、UV-Net等基线，且标签稀缺时优势更大。",
+      "llm_tags": [
+        "query:cad-spatial:composite"
+      ],
+      "matched_query_tag": "query:cad-spatial:composite",
+      "matched_query_text": "Papers central to 2D cad 生成和图纸（2d drawing）视觉理解（VQA）, especially work that connects or combines: b; reasoning about spatial relationships in CAD drawings and models; visual understanding and interpretation of CAD drawings; recognition of geometric elements and symbols in CAD drawings; parsing and understanding CAD images and blueprints; Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?; Visual question answering on engineering drawings and CAD models.",
+      "matched_requirement_id": "req-composite-cad-spatial",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.37262v1",
+      "source": "arxiv",
+      "title": "CAD-from-Code: A Programmatic Data Engine for CAD Synthesis and Deterministic Evaluation",
+      "abstract": "High-quality data for 3D computer-aided design (CAD) are difficult to scale because geometry, engineering drawings, annotations, and assembly semantics are often created separately. We introduce CAD-from-Code, a programmatic data engine that compiles shared executable recipes and random seeds into validated boundary-representation (B-Rep) parts, dimensioned drawings, structured annotations, and multi-part assemblies. This shared generative specification defines ground truth, controls geometric complexity and diversity, and enables deterministic replay and provenance tracing. Stage-wise validation checks verify geometric validity, task consistency, and assembly constraints. The framework rapidly generates feature-rich cases with higher average geometric complexity than the expert reference sample, without per-case expert design or LLM-generated reference answers. We construct benchmark covering 3D CAD reconstruction, annotation recovery, and assembly, with a deterministic offline evaluator requiring no LLM judges. Six LLM-based agents achieve overall scores of 0.293-0.727, revealing differences in model capabilities. On reconstruction tasks, synthetic and expert-designed cases yield similar overall mean scores and model performance trends. These results support low-cost, reproducible generation of CAD evaluation tasks with verifiable ground truth.",
+      "authors": [
+        "Junchao Li",
+        "Jinghang Wang",
+        "Yuchen Zhang",
+        "Yun Wu",
+        "Wai Yuet Chiu",
+        "Jinxin Wang",
+        "Mingkai Miao"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.DB"
+      ],
+      "published": "2026-11-27T11:04:16+00:00",
+      "link": "https://arxiv.org/pdf/2611.37262v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "compiles executable recipes into B-Rep parts, dimensioned drawings and structured annotations for CAD synthesis",
+      "llm_evidence_cn": "将可执行配方编译为B-Rep零件、带尺寸图纸与结构化标注",
+      "llm_evidence": "将可执行配方编译为B-Rep零件、带尺寸图纸与结构化标注",
+      "canonical_evidence": "将可执行配方编译为B-Rep零件、带尺寸图纸与结构化标注",
+      "llm_tldr_en": "CAD-from-Code is a programmatic data engine that compiles shared executable recipes and seeds into validated B-Rep parts, dimensioned drawings, annotations and assemblies, giving deterministic ground truth for CAD tasks.",
+      "llm_tldr_cn": "三维CAD数据难以规模化，因为几何、工程图、标注与装配语义往往分散构建。作者提出CAD-from-Code数据引擎，将共享的可执行配方与随机种子编译为经校验的B-Rep零件、带尺寸图纸、结构化标注与多零件装配，并借助分阶段校验保证几何有效性与任务一致性。该框架可确定性地复现与追溯数据，为CAD生成与图纸相关任务提供可扩展的高质量数据来源。",
+      "llm_tldr": "三维CAD数据难以规模化，因为几何、工程图、标注与装配语义往往分散构建。作者提出CAD-from-Code数据引擎，将共享的可执行配方与随机种子编译为经校验的B-Rep零件、带尺寸图纸、结构化标注与多零件装配，并借助分阶段校验保证几何有效性与任务一致性。该框架可确定性地复现与追溯数据，为CAD生成与图纸相关任务提供可扩展的高质量数据来源。",
+      "llm_tags": [
+        "query:cad-spatial:composite"
+      ],
+      "matched_query_tag": "query:cad-spatial:composite",
+      "matched_query_text": "Papers central to 2D cad 生成和图纸（2d drawing）视觉理解（VQA）, especially work that connects or combines: b; reasoning about spatial relationships in CAD drawings and models; visual understanding and interpretation of CAD drawings; recognition of geometric elements and symbols in CAD drawings; parsing and understanding CAD images and blueprints; Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?; Visual question answering on engineering drawings and CAD models.",
+      "matched_requirement_id": "req-composite-cad-spatial",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.37420v1",
+      "source": "arxiv",
+      "title": "ABRA-CAD: Geometry-Guided Reconstruction of CAD Solids and Construction Programs",
+      "abstract": "Engineering parts are often shared as meshes, drawings or CAD files without their construction history, so they cannot be edited the way they were designed. Recovering an editable CAD program means finding both the modeling operations and their dimensions. Recent methods train large code generators to predict both. We observe that a boundary representation (B-rep) already contains most of these dimensions: a face outline can serve as an extrusion profile, and a cylindrical face as a hole. Abra-CAD therefore reads candidate tools directly off the faces and searches only for which tools to combine, and in what order. A fast Boolean search tests combinations on points inside and outside the part before running the CAD kernel, and a small learned policy finds programs that this search misses. Meshes and point clouds are first rebuilt into a B-rep by fitting surfaces such as planes and cylinders. When search cannot match the input, the method returns a program that extrudes cross-sections of the mesh. Drawings are carved into a program from their three views. On 748 ABC parts, our programs reach 0.864 mean normalized volume IoU from meshes with this fallback (0.648 from search alone), against 0.672 for CADENA, and 0.744 from drawings, against 0.334 for Ortho2CAD RL. Given the B-rep itself, our programs rebuild 403 of the 748 parts exactly. Surface- and feature-level measures reveal details that volume overlap misses.",
+      "authors": [
+        "Anush Bharathi",
+        "Ramanathan Muthuganapathy"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.AI"
+      ],
+      "published": "2026-11-27T13:15:43+00:00",
+      "link": "https://arxiv.org/pdf/2611.37420v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "recovers editable CAD construction programs and dimensions from meshes and drawings via B-rep face geometry",
+      "llm_evidence_cn": "利用B-Rep面几何从网格与图纸恢复可编辑CAD构造程序与尺寸",
+      "llm_evidence": "利用B-Rep面几何从网格与图纸恢复可编辑CAD构造程序与尺寸",
+      "canonical_evidence": "利用B-Rep面几何从网格与图纸恢复可编辑CAD构造程序与尺寸",
+      "llm_tldr_en": "Abra-CAD recovers editable CAD programs from meshes and drawings by reading candidate modeling tools directly off B-rep faces and searching which tools to combine and in what order, avoiding heavy code generation.",
+      "llm_tldr_cn": "工程零件常以网格或图纸形式共享而丢失构造历史，无法按原设计方式编辑。作者观察到B-Rep中已包含大部分尺寸信息，如面轮廓可作拉伸草图、圆柱面可作孔，据此提出Abra-CAD，直接从面上读取候选建模工具，只搜索工具组合与顺序，并用快速布尔搜索在调用CAD内核前筛选方案。该方法以几何引导替代大规模代码生成，提升了几何与尺寸恢复的可编辑性与效率。",
+      "llm_tldr": "工程零件常以网格或图纸形式共享而丢失构造历史，无法按原设计方式编辑。作者观察到B-Rep中已包含大部分尺寸信息，如面轮廓可作拉伸草图、圆柱面可作孔，据此提出Abra-CAD，直接从面上读取候选建模工具，只搜索工具组合与顺序，并用快速布尔搜索在调用CAD内核前筛选方案。该方法以几何引导替代大规模代码生成，提升了几何与尺寸恢复的可编辑性与效率。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.38444v1",
+      "source": "arxiv",
+      "title": "Mining and Simulating Engineer Workflows for Agentic CAD Modeling",
+      "abstract": "Large Language Models (LLMs) are increasingly employed to automate CAD modeling, yet most Agentic CAD systems either generate intermediate modeling code like CadQuery or emit low-level API calls one by one. The former struggles to generate complex CAD models in a single pass, whereas the latter creates excessively long-horizon tasks in which errors accumulate. To overcome these limitations, we present Workflow-CAD, a closed-loop agentic CAD modeling system whose action space consists of engineer-level workflows extracted from massive feature trees and assembly relations. We also introduce Workflow-CAD-Bench, a holistic Agentic CAD Modeling benchmark spanning text-to-part generation, CAD reconstruction from three-view drawings, and generation of complex, physically plausible and kinematically valid assemblies. Experiments show that Workflow-CAD outperforms existing agentic CAD modeling systems by a large margin. Especially on motion-aware assembly, Workflow-CAD improves pass@1 over CADDesigner by 22 percentage points. Beyond comparing Agentic CAD Modeling systems, Workflow-CAD-Bench also evaluates the underlying LLMs' ability to use tools and perform autonomous spatial modeling. Code and benchmark data are released at https://github.com/workflowcad/Workflow-CAD",
+      "authors": [
+        "Sunqi Fan",
+        "Runqi Yin",
+        "Lingshan Chen",
+        "Zhiguang Liu",
+        "Yongming Rao",
+        "Qunce Xu",
+        "Shi-Min Hu"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.CV"
+      ],
+      "published": "2026-11-28T02:28:47+00:00",
+      "link": "https://arxiv.org/pdf/2611.38444v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "CAD reconstruction from three-view drawings benchmark",
+      "llm_evidence_cn": "从三视图重建CAD的基准",
+      "llm_evidence": "从三视图重建CAD的基准",
+      "canonical_evidence": "从三视图重建CAD的基准",
+      "llm_tldr_en": "Workflow-CAD builds a closed-loop agentic CAD modeling system whose actions are engineer-level workflows, and its benchmark covers text-to-part, three-view drawing reconstruction and complex physical parts.",
+      "llm_tldr_cn": "现有智能体CAD系统或生成建模代码难以一次成型，或逐条调用底层API导致误差累积。本文提出Workflow-CAD，以从海量特征树与装配关系挖掘出的工程师级工作流作为动作空间，构建闭环建模系统。作者同时发布涵盖文本生成零件、由三视图重建CAD等任务的Workflow-CAD-Bench基准。结果表明工作流级动作能更稳健地生成复杂模型，为智能体CAD与图纸理解提供了统一评测。",
+      "llm_tldr": "现有智能体CAD系统或生成建模代码难以一次成型，或逐条调用底层API导致误差累积。本文提出Workflow-CAD，以从海量特征树与装配关系挖掘出的工程师级工作流作为动作空间，构建闭环建模系统。作者同时发布涵盖文本生成零件、由三视图重建CAD等任务的Workflow-CAD-Bench基准。结果表明工作流级动作能更稳健地生成复杂模型，为智能体CAD与图纸理解提供了统一评测。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "parsing and understanding CAD images and blueprints",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.39015v1",
+      "source": "arxiv",
+      "title": "Sizing Up Vision-Language Models: Metric Size Estimation and Comparison on Real-World Product Images",
+      "abstract": "Estimating real-world object dimensions from a single image is a long-standing computer vision challenge with practical relevance to e-commerce, interior design, and product visualization. Vision-language models (VLMs) are increasingly used for such perception tasks, yet whether they can recover metric size accurately, rather than merely plausibly, remains open. We investigate this using a curated, manually verified 4,725-item subset of the Amazon Berkeley Objects (ABO) dataset, benchmarking four VLMs on direct three-axis size estimation with native reasoning disabled where the provider's API permits it. All four models clearly outperform a category-median baseline that knows only the product type (8-19 cm vs. 26 cm mean absolute error on the longest side), so their estimates are not merely category priors. Comparing a product-cutout-only condition against one adding scene context, we find scene context consistently improves accuracy, reducing MAE and MARE in every case, with the largest gains for product types whose scale is ambiguous from the cutout alone. A separate sweep of elaborate prompting strategies yielded no benefit beyond run-to-run noise. Scene context, not prompt engineering, is the more reliable lever for grounding VLM size estimates in visual evidence.",
+      "authors": [
+        "Richardo Serban",
+        "Moritz Alker",
+        "Andreas Stöckl",
+        "Rüdiger Brecht",
+        "Michael Weberberger",
+        "David C. Schedl"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-11-28T17:59:36+00:00",
+      "link": "https://arxiv.org/pdf/2611.39015v1",
+      "tags": [
+        "keyword:cad-spatial",
+        "query:cad-spatial"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "benchmarking VLMs on metric three-axis object size estimation from images",
+      "llm_evidence_cn": "评测视觉语言模型从图像估计物体三轴真实尺寸",
+      "llm_evidence": "评测视觉语言模型从图像估计物体三轴真实尺寸",
+      "canonical_evidence": "评测视觉语言模型从图像估计物体三轴真实尺寸",
+      "llm_tldr_en": "This work benchmarks four VLMs on metric three-axis size estimation over 4,725 verified product images, testing whether they recover accurate real-world dimensions rather than merely plausible ones.",
+      "llm_tldr_cn": "针对视觉语言模型能否从单张图像准确恢复真实物体尺寸而非仅看似合理这一开放问题，本文构建了包含4725件人工核验商品的数据集，在关闭原生推理的条件下评测四个模型的三轴尺寸估计与比较能力。结果显示四个模型均显著优于仅知类别的中位数基线，但仍有明显误差，说明度量尺寸读出仍具挑战，为定量尺寸理解提供了基准。",
+      "llm_tldr": "针对视觉语言模型能否从单张图像准确恢复真实物体尺寸而非仅看似合理这一开放问题，本文构建了包含4725件人工核验商品的数据集，在关闭原生推理的条件下评测四个模型的三轴尺寸估计与比较能力。结果显示四个模型均显著优于仅知类别的中位数基线，但仍有明显误差，说明度量尺寸读出仍具挑战，为定量尺寸理解提供了基准。",
+      "llm_tags": [
+        "query:cad-spatial"
+      ],
+      "matched_query_tag": "query:cad-spatial",
+      "matched_query_text": "Can machines quantitatively read out part dimensions, volume, and surface area from orthographic views?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

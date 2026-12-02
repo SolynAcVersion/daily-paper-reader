@@ -1,0 +1,1311 @@
+BRepA: Graph-Based B-Rep Pretraining for Unified CAD
+Understanding and Generation
+Dekai Zhu1,2,3, Zhaiyu Chen1,3, Stefan Gavranovic2, and Slobodan Ilic1,2
+1 Technical University of Munich
+2 Siemens AG
+3 Munich Center for Machine Learning
+{firstname.lastname}@tum.de
+Abstract
+Boundary representation (B-Rep) of CAD models encodes
+geometric primitives and their relations as a graph struc-
+ture, enabling efficient shape modeling within CAD software.
+Learning on B-Reps for downstream tasks, such as segmenta-
+tion and novel shape generation, requires specialized neural
+network designs. Moreover, performance improvements and
+accelerated training can be achieved with effective pretrain-
+ing strategies, which is particularly important for tasks with
+limited labeled B-Rep data. In this paper, we introduce
+BRepA, a unified self-supervised pretraining framework that
+explicitly reconstructs both the geometry and topology of
+B-Rep objects via graph-based modeling. By learning from
+large-scale unlabeled CAD data only once, BRepA produces
+representations that generalize across tasks and significantly
+enhance both discriminative and generative learning. On
+segmentation tasks, BRepA demonstrates remarkable data ef-
+ficiency. For instance, with only 1% labeled samples, BRepA
+pretraining improves mIoU by 32.52% compared to models
+trained from scratch. On generative tasks, aligning diffu-
+sion model representations with pretrained BRepA features
+substantially accelerates convergence, achieving nearly 2×
+faster training while improving generation quality under
+the same computational budget, despite the diffusion model
+being roughly 20× larger than BRepA. Overall, our results
+show that geometry- and topology-aware B-Rep pretraining
+provides a powerful foundation for both understanding and
+generating CAD structures, serving as a versatile represen-
+tation backbone for diverse downstream applications. We
+will release the code to facilitate future research.
+1. Introduction
+Boundary representation (B-Rep) is a fundamental CAD
+data format that encodes both the geometric and topological
+structure of 3D objects [14, 19]. The geometric information
+describes the parametric characteristics of surfaces, edges,
+and vertices, while the topological information defines both
+Figure 1. (a) Segmentation Training: With geometry and topology
+MAE pretraining, the BRepA model equipped with the segmenta-
+tion head (MLPseg) achieves a 32.52% mIoU improvement when
+labeled samples are rare (1%). (b) Generation Training: Lever-
+aging feature alignment with BRepA, BrepDiff [21] trains nearly
+twice as fast and converges to a better checkpoint, even though
+BrepDiff (260M) is roughly 20× larger than BRepA (13.5M).
+Both experiments are conducted on the MFCAD [3] dataset.
+inter-type relationships (e.g., which edges bound a face) and
+intra-type adjacencies (e.g., neighboring faces or edges). B-
+Rep is widely used in industrial design and manufacturing
+workflows for visualization, machining feature management,
+and engineering analysis.
+Despite its importance, training B-Rep models presents
+unique challenges. Models like UV-Net [14], BRepNet [19]
+and SB-GCN [16] are examples of neural network architec-
+tures operating on B-Reps. Compared to 2D images or 3D
+data [39–41], the amount of publicly available B-Rep data is
+limited, and labeled datasets are particularly scarce, making
+B-Rep models prone to overfitting on small datasets [17].
+Moreover, B-Rep is a parametric and symbolic represen-
+tation, which is highly abstract and discrete in the feature
+space. This discrete and fragmented data manifold makes
+it especially challenging to train generative models such as
+diffusion models [12], which typically rely on continuous
+and smooth spaces.
+1
+arXiv:2611.22903v1  [cs.CV]  17 Nov 2026
+
+
+A promising strategy to address these challenges is self-
+supervised pretraining, where models are trained on available
+unlabeled B-Rep data to learn generalizable representations,
+which can then be fine-tuned or aligned for downstream tasks.
+However, research in this direction remains limited. To our
+knowledge, only [17, 28, 29] have explored self-supervised
+pretraining on B-Rep data, and its effectiveness has been
+evaluated only on discriminative tasks.
+In this work, we introduce BRepA, a new B-Rep pretrain-
+ing model designed to learn both geometric and topological
+representations. BRepA naturally models B-Rep data as
+graphs by using Graph Attention models (GAT) [31] and
+adopts Transformer-based encoders for both surfaces and
+edges. It jointly learns geometry- and topology-aware rep-
+resentations through two complementary pretraining objec-
+tives: Geometry Masked Autoencoding (MAE) and Topology
+MAE. Our experiments demonstrate that the learned repre-
+sentations from BRepA benefit both discriminative and gen-
+erative tasks: (1) In segmentation tasks, pretrained BRepA
+consistently outperforms both untrained BRepA and UV-Net,
+particularly in low-label regimes, as depicted in Figure 1 (a).
+(2) In generative tasks, BRepA enables faster and more ef-
+fective training of large-scale generative models such as
+BrepDiff [21] through feature alignment, improving both
+training efficiency and final generation quality, as depicted
+in Figure 1 (b), even though these diffusion-based models
+contain far more parameters than BRepA itself.
+In summary, this work makes the following contributions:
+• Novel Architecture. BRepA employs ViT-based encoders
+for geometric features of surfaces and edges, and GAT-
+based encoders for topological features, achieving superior
+performance compared to CNN- and vanilla-GCN-based
+UV-Net under similar model sizes.
+• Dual MAE Pretraining. BRepA jointly learns geometric
+and topological representations via two complementary
+reconstruction tasks, both of which enhance downstream
+performance.
+• Cross-Domain Generalization. The pretrained BRepA
+benefits both discriminative and generative tasks, improv-
+ing segmentation accuracy and accelerating the training of
+state-of-the-art B-Rep diffusion models.
+2. Related Work
+Self-Supervised Pretraining.
+Self-supervised learning
+(SSL) has become a powerful strategy for learning trans-
+ferable representations without manual annotations [4, 5,
+11, 13]. DINO-v2 [27] further demonstrates that large-scale
+SSL can produce semantically rich features that generalize
+across downstream tasks. Recent Representation Alignment
+(REPA) shows that aligning diffusion model features with
+DINO-v2 representations accelerates convergence and im-
+proves generation quality [37]. SSL on B-Reps has been
+studied in [17, 28, 29]. [28, 29] focus on global retrieval,
+while [17] addresses segmentation via geometric reconstruc-
+tion. Yet, [17] only reconstructs corrupted surface features
+and does not explicitly capture topological relationships.
+B-Rep Segmentation.
+B-Rep segmentation is a fundamen-
+tal task in CAD understanding, aiming to assign semantic
+or functional labels to surfaces or faces within B-Rep mod-
+els [2, 6, 14, 18, 20, 25, 38]. Two widely used datasets for
+this task are Fusion 360 Segmentation [32] and MFCAD [3],
+which provide annotated B-Rep models of mechanical parts,
+enabling the development and evaluation of learning-based
+methods. Early approaches such as SB-GCN employed hi-
+erarchical graph convolutional networks to jointly encode
+geometric and topological information [16], while UV-Net
+introduced a hybrid architecture combining convolutional
+and graph-based encoders to better capture both local surface
+geometry and global connectivity [14].
+B-Rep Generation.
+B-Rep generation has become an ac-
+tive direction in neural CAD, aiming to reconstruct B-Reps
+from geometric inputs or synthesize them from learned dis-
+tributions [9, 15, 33]. Recent methods largely build on dif-
+fusion models [10, 12, 26, 34], following either cascade or
+one-step inference method. Cascade methods such as Brep-
+Gen [35] progressively generate surface and edge bounding
+boxes and latent features, which are then decoded into com-
+plete B-Rep structures. In contrast, one-step methods such as
+BrepDiff [21] directly generate surface UV-grid coordinates
+and visibility masks, followed by post-processing to recover
+B-Reps. Other works further explore holistic latent repre-
+sentations and alternative diffusion formulations for B-Rep
+synthesis [22–24].
+3. Method
+In this section, we first provide the preliminaries on B-Rep
+data representation. Next, we introduce the architecture of
+BRepA, including the surface, edge, and graph encoders, as
+well as its dual masked autoencoding pretraining scheme on
+both geometric and topological levels. Finally, we describe
+how BRepA is utilized for training both discriminative and
+generative models.
+3.1. Preliminaries
+Formally, each B-Rep can be expressed as a graph G(V, E)
+that models both the geometry and topology of a 3D object,
+where the vertices V correspond to faces and the edges E
+encode the connectivity between adjacent faces. We fol-
+low the UV-Net representation [14] for B-Rep geometry,
+where the geometry of a curve C(u) is discretized over its
+parametric domain [umin, umax] ∈R into a regular 1D grid
+with a uniform step size δu = umax−umin
+M−1
+, where M is the
+number of sampled points. Similarly, the geometry of a
+2
+
+
+Figure 2. Overview of BRepA Architecture. (a) Surface Encoder Φs processes 2D surface grids xs,i using 2D CNN layers with
+self-attention and average pooling to extract surface embedding hs,i. (b) Edge Encoder Φe employs 1D CNN layers with self-attention
+to encode 1D edge grids xe,i,j and generate edge embedding he,i,j. (c) Graph Encoder Φg utilizes message-passing layers of Graph
+Convolutional Networks (GCN) [30] and Graph Attention Layers [31] to capture topological relationships and produce representations fi.
+surface S(u, v) is discretized over its parametric domain
+[umin, umax] × [vmin, vmax] ∈R2 into a regular 2D grid
+with step sizes δu = umax−umin
+H−1
+and δv = vmax−vmin
+W −1
+, where
+H and W denote the number of samples along each pa-
+rameter dimension. Consequently, each surface feature is
+represented as xs ∈RH×W ×ds, while each edge feature
+is represented as xe ∈RM×de, where ds and de denote
+the feature dimensions for vertices and edges, respectively.
+xs contains 3D coordinates, normals, and trimming masks,
+while xe contains 3D coordinates and tangents. Therefore,
+we have ds = 7 and de = 6.
+3.2. BRepA Architecture
+The encoding of B-Rep involves processing surface features
+xs, edge features xe, and the graph G(V, E). In our BRepA
+framework, as shown in Figure 2, we follow the design ar-
+chitecture of ConViT [8], which combines convolutional
+and transformer-based modules to perform local and global
+level modeling, respectively. This hybrid design leverages
+the lightweight advantage of CNNs for efficient local fea-
+ture extraction and the superior global awareness of Vision
+Transformers [7].
+Surface Encoder Φs.
+Given the input surface features
+xs, the surface encoder Φs first applies three 2D convolu-
+tional layers to capture local geometric patterns and increase
+the feature dimensionality. Subsequently, a stack of self-
+attention layers is employed across the entire surface to
+model long-range dependencies. Finally, an average pool-
+ing layer aggregates the token-level representations into a
+compact surface embedding hs ∈Rdhs :
+hs = AvgPool
+ ϕatt
+s ( ϕcnn
+s (xs) )
+
+,
+(1)
+where ϕatt
+s denotes the self-attention layers and ϕcnn
+s
+denotes
+the 2D CNN layers.
+Edge Encoder Φe.
+Similarly, given the input edge features
+xe, the edge encoder Φe consists of three 1D convolutional
+layers followed by three self-attention layers and an average
+pooling operation, producing the edge embedding he ∈
+Rdhe :
+he = AvgPool
+ ϕatt
+e ( ϕcnn
+e (xe) )
+
+,
+(2)
+where ϕatt
+e denotes the self-attention layers and ϕcnn
+e
+denotes
+the 1D CNN layers.
+Graph Encoder Φg.
+After encoding the surfaces and
+edges, the topological graph G(V, E) contains the node fea-
+tures hs and edge features he. BRepA performs message
+passing between nodes and edges with a hop number of three
+to propagate information through the topology. Finally, the
+node features are fed into a 3-layer Graph Attention Network
+(GAT) [31] to obtain the final encoded node representations
+f ∈Rdf :
+f = GAT
+ ϕmp(G, hs, he)
+
+,
+(3)
+where ϕmp denotes the GCN [30] node-edge message passing
+module.
+3
+
+
+Figure 3. Overview of the Dual MAE Pretraining Pipeline in BRepA. (a) The geometry MAE reconstructs masked surface feature x′
+s,i
+from representation fi of node i encoded by BRepA, which contains surface, edge, and graph encoders. (b) The topology MAE predicts
+pairwise connectivity between surface nodes based on their encoded representations. By learning to infer missing edges, it enables BRepA
+to capture the underlying topological structure and relational dependencies among surfaces.
+3.3. Dual MAE Pretraining
+BRepA follows the Masked Autoencoding (MAE) strategy
+for pretraining. Unlike prior work [17] that reconstructs only
+geometric features, BRepA jointly reconstructs geometry
+and topology. This dual MAE design, shown in Figure 3,
+encourages expressive and topology-aware representations.
+Geometry MAE Pretraining.
+Given a B-Rep graph
+G(V, E), BRepA randomly masks a subset M of surface
+nodes by replacing their surface features xs,i with a learn-
+able mask token xmask. The corrupted graph is encoded by
+BRepA to obtain node representations fi, which are then
+passed to MLPrecon to reconstruct the original surface fea-
+tures x′
+s,i. The geometry loss Lgeo is computed only on the
+masked nodes.
+x m
+s,i =
+(
+xmask,
+if vi ∈M,
+xs,i,
+otherwise,
+(4)
+fi = BRepA
+ G, {x m
+s }, {xe}
+
+,
+(5)
+x′
+s,i = MLPrecon(fi),
+(6)
+Lgeo =
+1
+|M|
+X
+vi∈M
+MSE
+ xs,i, x′
+s,i
+
+.
+(7)
+Topology MAE Pretraining.
+The topological structure of
+G(V, E) encodes the connectivity relationships among sur-
+face nodes. To learn topology-aware representations, BRepA
+first randomly drops edges in the graph G to perturb message
+passing. It then samples pairs of nodes (vi, vj) and predicts
+their connectivity based on the corresponding encoded node
+features fi and fj. For each node pair, their features are con-
+catenated and fed into a topology prediction head MLPtopo
+to estimate the probability of an existing edge e′
+ij ∈[0, 1].
+The topology reconstruction loss Ltopo is computed only
+over the sampled node pairs:
+fij = fi ⊕fj,
+(8)
+e′
+ij = MLPtopo(fij),
+(9)
+Ltopo = 1
+|S|
+X
+(i,j)∈S
+BE
+ eij, e′
+ij
+
+,
+(10)
+where S denotes the set of sampled node pairs, and BE(·)
+represents the binary cross-entropy loss between the ground-
+truth connectivity eij and the predicted probability e′
+ij.
+Overall Pretraining Objective.
+BRepA is pretrained by
+jointly optimizing the geometric and topological reconstruc-
+tion objectives. The overall loss is defined as
+LMAE = Lgeo + α Ltopo,
+(11)
+4
+
+
+Figure 4. (a) Segmentation Training: The pretrained BRepA
+encoder is fine-tuned to provide surface representation fi of node i,
+which is fed into a segmentation head MLPseg for surface-wise
+prediction. (b) Generation Training: BRepA guides the training
+of B-Rep diffusion models. The representation fi from BRepA
+are aligned with intermediate diffusion representations through the
+alignment loss Lalign, combined with the standard noise prediction
+loss Lnoise to form the total generation objective Lgen.
+where α is a weighting coefficient that balances the contri-
+butions of the geometric reconstruction loss Lgeo and the
+topological reconstruction loss Ltopo. This dual-objective
+design enables BRepA to learn representations that are si-
+multaneously geometry-aware and topology-aware.
+3.4. One Pretraining, Two Domains
+Once BRepA is pretrained, the learned representations f can
+be effectively utilized across various downstream tasks. In
+this work, we demonstrate the benefits of BRepA in two
+representative categories: segmentation and generative mod-
+eling. Specifically, we evaluate how BRepA accelerates
+convergence and improves performance in both scenarios.
+Segmentation Training.
+For segmentation tasks, we at-
+tach a lightweight four-layer MLPseg as a segmentation pre-
+diction head on top of the pretrained BRepA encoder. The
+model is then fine-tuned using the available labeled samples,
+with the multi-class cross-entropy loss Lseg as the training
+objective, as depicted in Figure 4 (a). Essentially, BRepA
+provides a well-initialized representation space that mitigates
+overfitting and stabilizes the optimization of the segmenta-
+tion network. In our experiments, we show that this simple
+BRepA-based segmentation model consistently outperforms
+UV-Net [14] with a comparable number of parameters.
+Generative Training.
+For generative training, we employ
+the pretrained representation f from BRepA to guide the
+intermediate features of a B-Rep diffusion model, thereby
+accelerating its training process, as depicted in Figure 4 (b).
+Following the design in [37], Representation Alignment
+(REPA) is performed on the early stacked transformer layers
+within the diffusion model to enforce representation consis-
+tency. Specifically, for the first K transformer layers, we
+extract their intermediate outputs and apply average pool-
+ing to obtain the hidden feature ok,i for surface i, where
+k denotes the layer index. We introduce a feature align-
+ment objective based on negative cosine similarity, which is
+incorporated into the overall diffusion training loss:
+Lgen = Lnoise + βLalign,
+(12)
+Lnoise = MSE(ϵ, ϵ′),
+(13)
+Lalign =
+X
+i
+X
+k
+
+1 −
+ok,i · fi
+∥ok,i∥∥fi∥
+
+,
+(14)
+where Lnoise is the standard noise prediction term in diffu-
+sion training, while Lalign enforces alignment between the
+pretrained BRepA features and the diffusion model represen-
+tations. The coefficient β balances the contribution of the
+two loss terms. It is worth noting that, despite its effective-
+ness, BRepA (13.5M) contains around 5% of the parameters
+compared to current state-of-the-art B-Rep diffusion mod-
+els, BrepDiff [21] (260M), highlighting its efficiency and
+generalization capability.
+4. Experiments
+In this section, we first describe the experimental setup, in-
+cluding the datasets, training details, and evaluation metrics.
+Next, we demonstrate the impact of BRepA pretraining on
+segmentation training, particularly when the number of la-
+beled samples is limited. We then show how BRepA benefits
+the B-Rep generation model, BrepDiff [21], in terms of both
+training speed and final performance. Finally, we investigate
+the effect of BRepA’s model size.
+4.1. Experimental Setup
+Datasets.
+We conduct experiments on two public B-Rep
+datasets, MFCAD [3] and Fusion 360 Segmentation [32].
+MFCAD provides 16 machining-feature categories, while
+Fusion 360 contains 8 face-level modeling-operation cat-
+egories. Following the official trainval/test splits, we use
+12367/3094 samples for MFCAD and 30459/5399 for Fu-
+sion 360. For segmentation, we randomly sample 0.1%,
+0.2%, 0.5%, 1%, 10%, 20%, and 50% of the training set as
+labeled subsets; for generation, we use the full training set.
+Pretraining Details.
+For the pretraining of BRepA, we
+train the model for 1,000 epochs using an NVIDIA A6000
+5
+
+
+Table 1. Segmentation performance on the MFCAD [3] dataset under different label ratios. Results are reported in IoU (%). The table
+compares UV-Net baselines with BRepA variants, including configurations without self-supervised learning (SSL), with only geometry
+MAE, and with full dual-MAE pretraining. Across all label ratios, BRepA with dual-MAE pretraining consistently achieves the best
+performance. Notably, under the setting of 1% labeled samples, dual-MAE pretraining yields a substantial improvement of 32.52% in mIoU.
+Method
+0.10%
+0.20%
+0.50%
+1%
+10%
+20%
+50%
+100%
+UV-Net [14]
+6.73
+9.46
+14.08
+19.92
+49.87
+68.15
+83.94
+90.58
+UV-Net++ [14]
+7.89
+12.17
+18.43
+28.06
+63.85
+79.24
+90.91
+95.88
+UV-Net++ [14] & SDF SSL [17]
+9.42
+14.63
+21.87
+34.12
+72.94
+87.16
+94.73
+97.85
+BRepA (w/o SSL)
+8.98
+14.89
+20.31
+35.06
+79.15
+92.91
+98.18
+99.19
+BRepA (w/ only geo. MAE)
+14.29
+(+5.31)
+20.22
+(+5.33)
+36.64
+(+16.33)
+63.10
+(+28.04)
+88.73
+(+9.58)
+95.79
+(+2.88)
+98.27
+(+0.09)
+99.14
+(-0.05)
+BRepA (ours)
+15.87
+(+6.89)
+22.76
+(+7.87)
+40.33
+(+20.02)
+67.58
+(+32.52)
+91.24
+(+12.09)
+96.95
+(+4.04)
+99.12
+(+0.94)
+99.20
+(+0.01)
+GPU with 48GB VRAM. The checkpoint with the lowest
+pretraining loss LMAE on the validation set is selected for
+the subsequent segmentation and generation experiments.
+Training on the MFCAD dataset converges to the optimal
+checkpoint in approximately 2 hours, while training on the
+Fusion 360 dataset takes around 6 hours.
+Segmentation & Generation Training Details.
+For the
+segmentation task, we append a four-layer segmentation
+head MLPseg on top of the pretrained BRepA encoder and
+fine-tune the entire model. We compare BRepA with the
+following baselines: (1) UV-Net: the official model and
+default configuration from [14]; (2) UV-Net++: an enlarged
+version of UV-Net with the same parameter count as BRepA,
+trained for the same number of epochs as BRepA’s pretrain-
+ing & finetuning; (3) UV-Net++ w/ SDF SSL: the UV-Net++
+baseline further pretrained with the SDF reconstruction ob-
+jective proposed in [17]; (4) BRepA (w/o SSL): BRepA with
+MLPseg but trained from scratch without any pretraining; (5)
+BRepA (w/ only geo. MAE): BRepA pretrained only with
+the geometric MAE objective.
+For the generative task, we adopt BrepDiff [21] as the
+base diffusion model and use its official implementation and
+training configurations as our baseline. In addition, follow-
+ing the feature alignment strategy described in Section 3.3,
+we align the outputs of the first four transformer layers (out
+of twelve) in BrepDiff [21] with the pretrained representa-
+tions from BRepA.
+Metrics.
+During the pretraining stage of BRepA, we select
+the model checkpoint with the lowest LMAE for the subse-
+quent segmentation and generation experiments. For the
+segmentation tasks, we report the results in terms of accu-
+racy (Acc) and mean Intersection-over-Union (mIoU). For
+the generative tasks, we evaluate 1-nearest neighbor accuracy
+(1-NNA), coverage (COV), and minimum matching distance
+(MMD). The detailed computation formulas of these metrics
+are provided in the supplementary materials.
+4.2. Experimental Results
+Segmentation Training.
+The mIoU results of BRepA and
+the baseline models on MFCAD and Fusion 360 are reported
+in Tables 1 and 2, respectively, while the accuracy results are
+presented in Figures 5 and 6. Across all label ratio settings,
+full BRepA training consistently achieves the best perfor-
+mance on both mIoU and accuracy. Moreover, the benefits of
+BRepA pretraining are particularly pronounced when labeled
+data are scarce: with only 1% of MFCAD labeled, BRepA
+pretraining improves mIoU by 32.52%, and with only 0.5%
+of Fusion 360 labeled, it improves mIoU by 13.63%. In
+addition, the advantages of BRepA (w/o SSL) over UV-
+Net++ highlight the effectiveness of novel modules such as
+Transformer layers and GAT compared to using only CNNs
+and vanilla GCNs. Focusing solely on geometry MAE, the
+performance gains brought by BRepA’s geometry MAE are
+significantly larger than those from SDF SSL [17]; moreover,
+the inclusion of topology MAE in BRepA further improves
+the model’s performance. In Figure 14, we present several
+samples from the Fusion 360 segmentation dataset [32], in-
+cluding the segmentation ground truth and predictions from
+(1) BRepA + MLPseg and (2) UV-Net++ [14] with SDF
+SSL [17] pretraining, under the setting where 100% of the la-
+bels are used. The results demonstrate that BRepA + MLPseg
+achieves better higher prediction accuracy compared to the
+baseline method. Additional qualitative results are provided
+in the supplementary material.
+Generation Training.
+Adopting the default training
+method and the training augmented with BRepA-based fea-
+ture alignment, the generative performance of BrepDiff [21]
+is reported in Table 3. On both the MFCAD [3] and Fu-
+sion 360 [32] datasets, incorporating BRepA consistently
+improves the generation quality. For example, in terms of
+6
+
+
+Table 2. Segmentation performance on the Fusion 360 [32] dataset under different label ratios. Results are reported in mIoU (%).
+The table compares UV-Net baselines with BRepA variants, including configurations without self-supervised learning (SSL), with only
+geometric MAE, and with full dual-MAE pretraining. Across all label ratios, BRepA with dual-MAE pretraining consistently achieves the
+best performance, and notably, under the setting of 0.5% labeled samples, dual-MAE pretraining yields a considerable improvement of
+13.63% in mIoU.
+Method
+0.10%
+0.20%
+0.50%
+1%
+10%
+20%
+50%
+100%
+UV-Net [14]
+4.23
+6.15
+7.84
+11.92
+36.47
+41.83
+53.76
+61.34
+UV-Net++ [14]
+5.87
+8.24
+10.93
+13.68
+41.12
+48.35
+57.64
+62.85
+UV-Net++ [14] & SDF SSL [17]
+8.91
+9.76
+14.25
+16.83
+43.58
+51.47
+58.32
+63.15
+BRepA (w/o SSL)
+9.21
+11.90
+15.57
+19.11
+48.19
+53.22
+61.10
+65.20
+BRepA (w/ only geo. MAE)
+14.92
+(+5.71)
+18.73
+(+6.83)
+23.26
+(+7.69)
+25.84
+(+6.73)
+52.35
+(+4.16)
+55.78
+(+2.56)
+61.94
+(+0.84)
+66.27
+(+1.07)
+BRepA (ours)
+17.94
+(+8.73)
+24.16
+(+12.26)
+29.20
+(+13.63)
+32.04
+(+12.93)
+55.27
+(+7.08)
+58.69
+(+5.47)
+63.97
+(+2.87)
+67.19
+(+1.99)
+Figure 5. Comparison of segmentation accuracy across varying
+label ratios on the MFCAD [3] dataset. Our BRepA consistently
+outperforms UV-Net and its variants, especially under low-label
+regimes, demonstrating strong label-efficiency. The combination of
+geometric and topology MAE pretraining yields the highest overall
+accuracy across all label ratios.
+1-NNA, BRepA brings gains of 3.3% and 3.5% on the two
+datasets, respectively. Importantly, the benefit of BRepA in
+accelerating training is particularly significant. As is well
+known, diffusion models [12] are computationally expensive
+to train; however, BRepA effectively alleviates this issue.
+During training, we perform validation every 50 epochs by
+generating samples and computing 1-NNA, COV, and MMD.
+The evolution of these metrics over training epochs is shown
+in Figure 1 (b), 8, and 9. All three figures consistently
+demonstrate that integrating BRepA leads to a substantial
+acceleration in BrepDiff training, allowing it to reach strong
+performance using nearly half the training time, while also
+improving the final convergence quality, as reflected by better
+1-NNA and COV results. It is worth noting that the default
+BRepA model contains only 13.5M parameters, whereas
+BrepDiff has roughly 260M parameters, almost 20x larger.
+The fact that such a compact model can substantially ac-
+Figure 6. Comparison of segmentation accuracy across varying
+label ratios on the Fusion 360 segmentation [32] dataset. Our
+BRepA consistently outperforms UV-Net and its variants. The
+combination of geometric and topology MAE pretraining yields
+the highest overall accuracy across all label ratios.
+Table 3. Generative performance comparison of BrepDiff [21]
+and on the MFCAD [3] and Fusion 360 [32] datasets, trained
+with and without BRepA representations. Results are reported
+in terms of 1-NNA, Coverage (COV), and Minimum Matching
+Distance (MMD). The symbol † indicates that BrepDiff is trained
+with BRepA feature alignment.
+Dataset
+Model
+1-NNA (↓)
+COV (↑)
+MMD (↓)
+MFCAD
+BrepDiff
+0.574
+0.469
+0.038
+BrepDiff †
+0.541
+0.500
+0.037
+Fusion 360
+BrepDiff
+0.577
+0.486
+0.026
+BrepDiff †
+0.542
+0.510
+0.025
+celerate a generative model far larger than itself highlights
+the strong generalization of the representations learned by
+BRepA pretraining.
+7
+
+
+Figure 7. Qualitative comparison of segmentation results on
+the Fusion 360 segmentation [32] dataset (100% of the labels are
+used). The visualization shows ground truth (GT) across different
+CAD models, along with the prediction from (1) BRepA + MLPseg,
+and (2) UV-Net++ [14] with SDF SSL pretraining [17]. Incorrectly
+predicted surfaces are highlighted with black dashed circles.
+Figure 8. Training convergence comparison of BrepDiff [21]
+with and without BRepA feature alignment. The integration of
+BRepA accelerates training speed by nearly 2× while achieving
+superior final coverage (COV) performance (higher is better).
+Figure 9. Training convergence comparison of BrepDiff [21]
+with and without BRepA feature alignment in terms of MMD.
+The integration of BRepA accelerates training speed by nearly 2×
+(for MMD, lower is better).
+Table 4. Effect of model scaling on BRepA performance on the
+MFCAD [3] dataset. Larger variants (BRepA-L and BRepA-XL)
+are obtained by uniformly increasing the feature dimensions and
+attention heads in all encoders. Scaling up BRepA consistently
+improves mIoU across all label ratios, demonstrating the strong
+scalability of BRepA.
+Model
+Params
+0.50%
+1%
+10%
+BRepA
+13.5M
+40.33
+67.58
+91.24
+BRepA-L
+27M
+42.81
+69.63
+92.70
+BRepA-XL
+80M
+44.37
+71.58
+93.97
+4.3. Experimental Analysis
+For deep learning models, larger parameter sizes often corre-
+late with stronger capacity and improved performance. Un-
+der the default configuration, BRepA contains only 13.5M
+parameters. To investigate the effect of model scaling, we
+increase the dimensionality of intermediate features, the
+number of attention heads, and the Transformer layers to
+construct two larger variants: BRepA-L (27M) and BRepA-
+XL (80M). Importantly, we scale the surface, edge, and
+graph encoders uniformly; increasing the capacity of only a
+single module leads to unstable training. We evaluate both
+BRepA-L and BRepA-XL on the MFCAD dataset, and the
+results are reported in Table 4. As observed from Table 4,
+scaling up BRepA consistently improves mIoU across all
+label ratios. In particular, the largest variant, BRepA-XL,
+achieves the highest mIoU values for all label ratios, indicat-
+ing that increasing model capacity allows for better feature
+representation and stronger generalization.
+5. Conclusion
+In this work, we introduced BRepA, a unified self-supervised
+pretraining framework that addresses B-Rep CAD learning
+challenges through dual masked autoencoding of geometric
+and topological information. Our experiments demonstrate
+substantial improvements across both discriminative and
+generative tasks, achieving 32.52% mIoU improvement with
+only 1% labeled samples and accelerating diffusion model
+training by nearly 2× despite being 20× smaller. The suc-
+cess stems from our novel architecture combining Vision
+Transformers for geometric features with Graph Attention
+Networks for topological modeling, enabling effective cross-
+domain generalization. Overall, BRepA establishes a pow-
+erful foundation for CAD AI systems, demonstrating that
+geometry- and topology-aware pretraining provides a versa-
+tile backbone for both efficient generative model training and
+improved discriminative performance with limited labels.
+8
+
+
+BRepA: Graph-Based B-Rep Pretraining for Unified CAD
+Understanding and Generation
+Supplementary Material
+Contents
+1. Introduction
+1
+2. Related Work
+2
+3. Method
+2
+3.1. Preliminaries . . . . . . . . . . . . . . . . .
+2
+3.2. BRepA Architecture . . . . . . . . . . . . .
+3
+3.3. Dual MAE Pretraining . . . . . . . . . . . .
+4
+3.4. One Pretraining, Two Domains
+. . . . . . .
+5
+4. Experiments
+5
+4.1. Experimental Setup . . . . . . . . . . . . . .
+5
+4.2. Experimental Results . . . . . . . . . . . . .
+6
+4.3. Experimental Analysis . . . . . . . . . . . .
+8
+5. Conclusion
+8
+A. Evaluation Metric
+9
+B. Additional Experimental Details and Results
+9
+B.1. Few-Shot Classification with BRepA
+. . . .
+9
+B.2. Robustness of BRepA across Different Gen-
+erative Architectures and Datasets . . . . .
+9
+B.3. Effect of Mask Ratio . . . . . . . . . . . . .
+10
+B.4. Robustness of BRepA in Segmentation Training 10
+B.5. Effect of the Number of Graph Layers in BRepA 11
+B.6. Loss Balancing Weights . . . . . . . . . . .
+11
+B.7. Qualitative Results . . . . . . . . . . . . . .
+11
+A. Evaluation Metric
+Given a generated set G = {xg} and a real dataset R =
+{xr}, where xg and xr denote generated and real samples
+respectively, we evaluate the generative model by comparing
+these two sets. In practice, R corresponds to the test set
+that is not used during generative model training, while
+G is the collection of samples produced at inference time.
+The distance between two samples is measured using the
+Chamfer distance D(·). Based on this distance, the formulas
+for metrics including coverage (COV), minimum matching
+distance (MMD) [1], and 1-nearest neighbor accuracy (1-
+NNA) [36] are defined as follows:
+Coverage (COV)
+quantifies how well the generated set
+G covers the real dataset R. For each xg ∈G, it selects
+its nearest neighbor in R, forming a subset of real samples.
+COV is then defined as the ratio between the size of this
+subset and the cardinality of R:
+COV(G, R) = |{arg minxr∈R D(xg, xr)|xg ∈G}|
+|R|
+. (15)
+Minimum Matching Distance (MMD)
+measures the fi-
+delity of the generated set by computing, for each xr ∈R,
+the distance to its nearest neighbor in G. MMD is defined as
+the average of these distances:
+MMD(G, R) =
+1
+|R|
+X
+xr∈R
+min
+xg∈G D(xg, xr).
+(16)
+1-Nearest Neighbor Accuracy (1-NNA)
+assesses the sim-
+ilarity between R and G by computing the proportion of
+samples in either set whose nearest neighbor comes from the
+same set. A lower 1-NNA indicates greater distributional
+overlap between real and generated samples:
+1-NNA(G, R) =
+P
+xg∈G 1(Nxg ∈G) + P
+xr∈R 1(Nxr ∈R)
+|G| + |R|
+,
+(17)
+where 1[·] denotes the indicator function, and Nxg is the
+nearest neighbor of xg within the set R ∪G \ xg; the same
+definition applies to Nxr. When G closely matches R, it
+becomes difficult to distinguish whether the nearest neighbor
+of a sample xg comes from G or R, and vice versa. In this
+scenario, the 1-NNA score converges toward 50%.
+B. Additional Experimental Details and Results
+B.1. Few-Shot Classification with BRepA
+In the main text, we present the utility of BRepA for dis-
+criminative tasks by demonstrating its substantial impact on
+segmentation performance. To further illustrate its broad
+applicability, we evaluate BRepA on another discriminative
+task: classification. We conduct experiments on the Soli-
+dLetters [14] dataset under highly challenging 1-, 2-, and
+5-shot settings. The experimental results, as summarized in
+Table 5, further confirm the effectiveness of BRepA across
+diverse discriminative scenarios.
+B.2. Robustness of BRepA across Different Gener-
+ative Architectures and Datasets
+In the main text, we demonstrated that BRepA signifi-
+cantly accelerates the training of the B-Rep generative model
+BrepDiff [21]. Here, we further show that BRepA similarly
+9
+
+
+Table 5. Few-shot classification accuracy (%) on the SolidLet-
+ters dataset. BRepA consistently enhances performance across all
+settings, demonstrating its strong generalization as a discriminative
+feature extractor.
+1-shot
+2-shot
+5-shot
+w/ BRepA
+12.40
+27.13
+58.95
+w/o BRepA
+11.83
+17.76
+38.37
+Figure 10. Loss curves for the Surface LDM (a) and Edge LDM
+(b) during the training of BrepGen. The results demonstrate that
+integrating BRepA leads to significantly faster convergence across
+both generative components.
+enhances the training efficiency of another B-Rep generative
+model, BrepGen [35], thereby highlighting the robust gener-
+alization capability of BRepA in accelerating the training of
+generative models. BrepGen employs separate Latent Diffu-
+sion Models (LDMs) for surfaces and edges; accordingly, we
+align BRepA features with each of these components. The
+validation noise curves for these two LDMs during training
+are illustrated in Fig. 10, indicating that both LDMs achieve
+noticeably faster convergence.
+Additionally, we select MFCAD and Fusion 360 in the
+manuscript because they provide native segmentation labels,
+allowing us to demonstrate that pretrained BRepA can be
+effectively applied to both understanding and generation
+tasks. To address generalization to more complex B-Rep
+distributions, we additionally evaluate BRepA on the larger
+and more diverse ABC [18] dataset. As shown in Figure 11,
+BRepA substantially accelerates the training of BrepDiff on
+ABC.
+B.3. Effect of Mask Ratio
+In the dual-MAE pretraining of BRepA, we randomly mask
+either surface nodes or edges in the B-Rep graph. In this
+experiment, we investigate how different masking strengths
+affect the pretraining effectiveness of BRepA.
+For light masking, at each iteration we sample a mask
+ratio m% from a uniform distribution [0, 0.2] and randomly
+mask m% of the surface nodes and edges. Similarly, for
+medium and heavy masking, we sample m% from [0, 0.5]
+and [0, 0.8], respectively. We conduct repeated experiments
+on the MFCAD [3] dataset under the {0.5%, 1%, 10%}
+label-ratio settings. The results are reported in Fig. 12.
+Medium masking consistently delivers the best perfor-
+Figure 11. Training convergence of BrepDiff on ABC. Pretrained
+BRepA accelerates convergence and improves the 1-NNA metric,
+demonstrating its generalization to diverse B-Rep distributions.
+Figure 12. Comparison of segmentation performance (mIoU)
+under different masking strengths in BRepA’s dual-MAE pre-
+training. Medium masking consistently achieves the best perfor-
+mance across different label ratios (0.5%, 1%, 10%).
+mance across all label-ratio settings, indicating that a moder-
+ate level of corruption provides the strongest pretraining sig-
+nal. Light masking fails to sufficiently challenge the model,
+resulting in weaker representation learning and notably lower
+mIoU. In contrast, heavy masking overly disrupts geometric
+and topological structure, causing a drop in performance
+compared to the medium-masking regime. Therefore, in
+all subsequent experiments, we uniformly sample the mask
+ratio from the interval [0, 0.5].
+B.4. Robustness of BRepA in Segmentation Train-
+ing
+For the segmentation experiments in the manuscript, we ran-
+domly selected labeled subsets comprising 0.10%, 0.20%,
+0.50%, 1%, 10%, 20%, and 50% of the dataset. In these
+experiments, BRepA with full dual MAE pretraining con-
+sistently achieved the best performance across all label ra-
+tios. To verify that these results were not influenced by
+the randomness of the labeled subset selection, we repeated
+the experiment with a 1% label ratio five times. The re-
+10
+
+
+Table 6. Repeated segmentation results of BRepA and baseline
+models on a 1% labeled subset. Each model was evaluated five
+times to assess robustness to the randomness of subset selection.
+The table reports the mean and standard deviation of mIoU (%).
+Method
+mIoU (%)
+UV-Net [14]
+19.85 ± 0.41
+UV-Net++ [14]
+28.12 ± 0.58
+UV-Net++ [14] & SDF SSL [17]
+34.05 ± 0.87
+BRepA (w/o SSL)
+35.18 ± 0.62
+BRepA (w/ only geo. MAE)
+63.25 ± 0.68
+BRepA
+67.42 ± 0.71
+Figure 13. Effect of the number of graph layers on segmentation
+performance of BRepA. The plot shows mIoU (%) on the MF-
+CAD dataset for different numbers of layers in the graph encoder,
+evaluated under 0.5%, 1%, and 10% labeled subsets.
+sults are summarized in Table 6. The experimental results
+show that BRepA with dual MAE pretraining consistently
+achieves the best performance. Compared to the 2D SDF
+SSL method [17], it exhibits slightly lower standard devia-
+tion, indicating greater stability.
+B.5. Effect of the Number of Graph Layers in
+BRepA
+In the graph encoder of BRepA, we used 3 layers for both
+the GCN and GAT modules. We additionally evaluate the
+model on the MFCAD [3] dataset with 1, 5, and 7 layers,
+keeping the total number of parameters approximately the
+same. When using 7 layers, BRepA consistently diverges
+during the early stage of training. Therefore, in Figure 13, we
+only report the segmentation performance for settings with
+1, 3, and 5 layers on the MFCAD dataset. The experimental
+results show that using multiple graph layers (e.g., 3 or 5)
+improves the performance of BRepA compared to a single
+layer, but an excessive number of layers can lead to training
+instability.
+B.6. Loss Balancing Weights
+In Eq.11 of the manuscript, the parameter α is used to bal-
+ance the geometry MAE and topology MAE. In practice,
+we perform variance-based rescaling to ensure that the two
+MAE losses are of comparable magnitude.
+For the generative training, since the primary objective
+of the diffusion model is noise prediction, we adjust the pa-
+rameter β in Eq.12 such that the feature alignment loss is
+approximately 10% of the noise prediction loss. We addi-
+tionally experiment with increasing the feature alignment
+loss to the same magnitude as the noise prediction loss. This
+only slightly accelerates the convergence of BrepDiff, but
+the final generative performance actually degraded, falling
+below that of the BrepDiff model trained without feature
+alignment.
+B.7. Qualitative Results
+In Figure 7 in the manuscript, we present several samples
+from the Fusion 360 segmentation dataset [32], including the
+segmentation ground truth and predictions from (1) BRepA
++ MLPseg and (2) UV-Net++ [14] with SDF SSL [17] pre-
+training, under the setting where 100% of the labels are
+used. Here we provide more results in Figure 14. The results
+demonstrate that BRepA + MLPseg achieves better higher
+prediction accuracy compared to the baseline method.
+References
+[1] Panos Achlioptas, Olga Diamanti, Ioannis Mitliagkas, and
+Leonidas Guibas. Learning representations and generative
+models for 3d point clouds. In International conference on
+machine learning, pages 40–49. PMLR, 2018. 9
+[2] Atin Angrish, Benjamin Craver, and Binil Starly. “fabsearch”:
+A 3d cad model-based search engine for sourcing manufactur-
+ing services. Journal of Computing and Information Science
+in Engineering, 19(4), 2019. 2
+[3] Weijuan Cao, Trevor Robinson, Yang Hua, Flavien Boussuge,
+Andrew R Colligan, and Wanbin Pan. Graph representation
+of 3D CAD models for machining feature recognition with
+deep learning. In International design engineering technical
+conferences and computers and information in engineering
+conference, page V11AT11A003. American Society of Me-
+chanical Engineers, 2020. 1, 2, 5, 6, 7, 8, 10, 11
+[4] Mathilde Caron, Hugo Touvron, Ishan Misra, Herv´e J´egou,
+Julien Mairal, Piotr Bojanowski, and Armand Joulin. Emerg-
+ing properties in self-supervised vision transformers. In Pro-
+ceedings of the IEEE/CVF international conference on com-
+puter vision, pages 9650–9660, 2021. 2
+[5] Ting Chen, Simon Kornblith, Mohammad Norouzi, and Ge-
+offrey Hinton. A simple framework for contrastive learning
+of visual representations. In International conference on
+machine learning, pages 1597–1607. PmLR, 2020. 2
+[6] Andrew R Colligan, Trevor T Robinson, Declan C Nolan,
+Yang Hua, and Weijuan Cao. Hierarchical cadnet: Learning
+from b-reps for machining feature recognition. Computer-
+Aided Design, 147:103226, 2022. 2
+11
+
+
+Figure 14. Qualitative comparison of segmentation results on
+the Fusion 360 segmentation [32] dataset (100% of the labels are
+used). The visualization shows ground truth (GT) across different
+CAD models, along with the prediction from (1) BRepA + MLPseg,
+and (2) UV-Net++ [14] with SDF SSL pretraining [17]. Incorrectly
+predicted surfaces are highlighted with black dashed circles.
+[7] Alexey Dosovitskiy. An image is worth 16x16 words: Trans-
+formers for image recognition at scale.
+arXiv preprint
+arXiv:2010.11929, 2020. 3
+[8] St´ephane d’Ascoli, Hugo Touvron, Matthew L Leavitt, Ari S
+Morcos, Giulio Biroli, and Levent Sagun. Convit: Improving
+vision transformers with soft convolutional inductive biases.
+In International conference on machine learning, pages 2286–
+2296. PMLR, 2021. 3
+[9] Haoxiang Guo, Shilin Liu, Hao Pan, Yang Liu, Xin Tong,
+and Baining Guo. Complexgen: Cad reconstruction by b-rep
+chain complex generation. ACM Transactions on Graphics
+(TOG), 41(4):1–18, 2022. 2
+[10] Hao Guo, Xiaoshui Huang, Yunpeng Bai, Hongping Gan,
+Yilei Shi, et al. Brepgiff: Lightweight generation of complex
+b-rep with 3d gat diffusion. In Proceedings of the Computer
+Vision and Pattern Recognition Conference, pages 26587–
+26596, 2025. 2
+[11] Kaiming He, Haoqi Fan, Yuxin Wu, Saining Xie, and Ross
+Girshick. Momentum contrast for unsupervised visual rep-
+resentation learning. In Proceedings of the IEEE/CVF con-
+ference on computer vision and pattern recognition, pages
+9729–9738, 2020. 2
+[12] Jonathan Ho, Ajay Jain, and Pieter Abbeel. Denoising diffu-
+sion probabilistic models. Advances in neural information
+processing systems, 33:6840–6851, 2020. 1, 2, 7
+[13] Zhenyu Hou, Xiao Liu, Yukuo Cen, Yuxiao Dong, Hongxia
+Yang, Chunjie Wang, and Jie Tang.
+Graphmae:
+Self-
+supervised masked graph autoencoders. In Proceedings of
+the 28th ACM SIGKDD conference on knowledge discovery
+and data mining, pages 594–604, 2022. 2
+[14] Pradeep Kumar Jayaraman, Aditya Sanghi, Joseph G Lam-
+bourne, Karl DD Willis, Thomas Davies, Hooman Shayani,
+and Nigel Morris. Uv-net: Learning from boundary repre-
+sentations. In Proceedings of the IEEE/CVF conference on
+computer vision and pattern recognition, pages 11703–11712,
+2021. 1, 2, 5, 6, 7, 8, 9, 11, 12
+[15] Pradeep Kumar Jayaraman, Joseph G Lambourne, Nishkrit
+Desai, Karl DD Willis, Aditya Sanghi, and Nigel JW Morris.
+Solidgen: An autoregressive model for direct b-rep synthesis.
+arXiv preprint arXiv:2203.13944, 2022. 2
+[16] Benjamin T Jones, Dalton Hildreth, Duowen Chen, Ilya
+Baran, Vova Kim, and Adriana Schulz. Sb-gcn: Structured
+brep graph convolutional network for automatic mating of
+cad assemblies. CoRR, 2021. 1, 2
+[17] Benjamin T Jones,
+Michael Hu,
+Milin Kodnongbua,
+Vladimir G Kim, and Adriana Schulz. Self-supervised repre-
+sentation learning for cad. In Proceedings of the IEEE/CVF
+conference on computer vision and pattern recognition, pages
+21327–21336, 2023. 1, 2, 4, 6, 7, 8, 11, 12
+[18] Sebastian Koch, Albert Matveev, Zhongshi Jiang, Francis
+Williams, Alexey Artemov, Evgeny Burnaev, Marc Alexa,
+Denis Zorin, and Daniele Panozzo. Abc: A big cad model
+dataset for geometric deep learning. In Proceedings of the
+IEEE/CVF conference on computer vision and pattern recog-
+nition, pages 9601–9611, 2019. 2, 10
+[19] Joseph G Lambourne, Karl DD Willis, Pradeep Kumar Ja-
+yaraman, Aditya Sanghi, Peter Meltzer, and Hooman Shayani.
+BRepNet: A topological message passing system for solid
+models. In Proceedings of the IEEE/CVF conference on com-
+puter vision and pattern recognition, pages 12773–12782,
+2021. 1
+[20] Jinwon Lee, Changmo Yeo, Sang-Uk Cheon, Jun Hwan Park,
+and Duhwan Mun. Brepgat: Graph neural network to seg-
+ment machining feature faces in a b-rep model. Journal of
+Computational Design and Engineering, 10(6):2384–2400,
+2023. 2
+[21] Mingi Lee, Dongsu Zhang, Cl´ement Jambon, and Young Min
+Kim. Brepdiff: Single-stage b-rep diffusion model. In Pro-
+ceedings of the Special Interest Group on Computer Graphics
+and Interactive Techniques Conference Conference Papers,
+pages 1–11, 2025. 1, 2, 5, 6, 7, 8, 9
+[22] Jing Li, Yihang Fu, and Falai Chen. Dtgbrepgen: A novel
+b-rep generative model through decoupling topology and ge-
+ometry. In Proceedings of the Computer Vision and Pattern
+Recognition Conference, pages 21438–21447, 2025. 2
+[23] Pu Li, Wenhao Zhang, Jinglu Chen, and Dongming Yan.
+Stitch-a-shape: Bottom-up learning for b-rep generation.
+In Proceedings of the Special Interest Group on Computer
+Graphics and Interactive Techniques Conference Conference
+Papers, pages 1–12, 2025.
+[24] Yilin Liu, Duoteng Xu, Xingyao Yu, Xiang Xu, Daniel Cohen-
+Or, Hao Zhang, and Hui Huang. Hola: B-rep generation
+using a holistic latent representation. ACM Transactions on
+Graphics (TOG), 44(4):1–25, 2025. 2
+12
+
+
+[25] Yunzhong Lou, Xueyang Li, Haotian Chen, and Xiangdong
+Zhou. Brep-bert: Pre-training boundary representation bert
+with sub-graph node contrastive learning. In Proceedings of
+the 32nd ACM International Conference on Information and
+Knowledge Management, pages 1657–1666, 2023. 2
+[26] Alexander Quinn Nichol and Prafulla Dhariwal. Improved
+denoising diffusion probabilistic models. In International
+conference on machine learning, pages 8162–8171. PMLR,
+2021. 2
+[27] Maxime Oquab, Timoth´ee Darcet, Th´eo Moutakanni, Huy Vo,
+Marc Szafraniec, Vasil Khalidov, Pierre Fernandez, Daniel
+Haziza, Francisco Massa, Alaaeldin El-Nouby, et al. Dinov2:
+Learning robust visual features without supervision. arXiv
+preprint arXiv:2304.07193, 2023. 2
+[28] Feiwei Qin, Liangzhe Zhu, Zijian Xu, Meie Fang, and Ping Li.
+Cadgcl: unsupervised retrieval of cad models via boundary
+representations. The Visual Computer, pages 1–13, 2025. 2
+[29] Yuhan Quan, Huan Zhao, Jinfeng Yi, and Yuqiang Chen. Self-
+supervised graph neural network for mechanical cad retrieval.
+arXiv preprint arXiv:2406.08863, 2024. 2
+[30] Franco Scarselli, Marco Gori, Ah Chung Tsoi, Markus Hagen-
+buchner, and Gabriele Monfardini. The graph neural network
+model. IEEE transactions on neural networks, 20(1):61–80,
+2008. 3
+[31] Petar Veliˇckovi´c, Guillem Cucurull, Arantxa Casanova, Adri-
+ana Romero, Pietro Lio, and Yoshua Bengio. Graph attention
+networks. arXiv preprint arXiv:1710.10903, 2017. 2, 3
+[32] Karl Willis, Yewen Pu, Jieliang Luo, Hang Chu, Tao Du,
+Joseph Lambourne, Armando Solar-Lezama, and Wojciech
+Matusik. Fusion 360 gallery: A dataset and environment for
+programmatic cad reconstruction. 2020. 2, 5, 6, 7, 8, 11, 12
+[33] Rundi Wu, Chang Xiao, and Changxi Zheng. Deepcad: A
+deep generative network for computer-aided design models.
+In Proceedings of the IEEE/CVF International Conference
+on Computer Vision, pages 6772–6782, 2021. 2
+[34] Xiang Xu, Karl DD Willis, Joseph G Lambourne, Chin-
+Yi Cheng, Pradeep Kumar Jayaraman, and Yasutaka Fu-
+rukawa. Skexgen: Autoregressive generation of cad construc-
+tion sequences with disentangled codebooks. arXiv preprint
+arXiv:2207.04632, 2022. 2
+[35] Xiang
+Xu,
+Joseph
+Lambourne,
+Pradeep
+Jayaraman,
+Zhengqing Wang, Karl Willis, and Yasutaka Furukawa. Brep-
+gen: A b-rep generative diffusion model with structured latent
+geometry. ACM Transactions on Graphics (TOG), 43(4):1–14,
+2024. 2, 10
+[36] Guandao Yang, Xun Huang, Zekun Hao, Ming-Yu Liu, Serge
+Belongie, and Bharath Hariharan. Pointflow: 3d point cloud
+generation with continuous normalizing flows. In Proceedings
+of the IEEE/CVF international conference on computer vision,
+pages 4541–4550, 2019. 9
+[37] Sihyun Yu, Sangkyung Kwak, Huiwon Jang, Jongheon Jeong,
+Jonathan Huang, Jinwoo Shin, and Saining Xie. Representa-
+tion alignment for generation: Training diffusion transformers
+is easier than you think. arXiv preprint arXiv:2410.06940,
+2024. 2, 5
+[38] Zhibo Zhang, Prakhar Jaiswal, and Rahul Rai. Featurenet:
+Machining feature recognition based on 3d convolution neural
+network. Computer-Aided Design, 101:12–22, 2018. 2
+[39] Dekai Zhu, Yan Di, Stefan Gavranovic, and Slobodan Ilic.
+Sealion: Semantic part-aware latent point diffusion models
+for 3d generation. In Proceedings of the Computer Vision and
+Pattern Recognition Conference, pages 11789–11798, 2025.
+1
+[40] Dekai Zhu, Stefan Gavranovic, Flavien Boussuge, Benjamin
+Busam, and Slobodan Ilic. Generative data augmentation for
+object point cloud segmentation. In 36th British Machine Vi-
+sion Conference 2025, BMVC 2025, Sheffield, UK, November
+24-27, 2025. BMVA, 2025.
+[41] Dekai Zhu, Yixuan Hu, Youquan Liu, Dongyue Lu, Lingdong
+Kong, and Slobodan Ilic. Spiral: Semantic-aware progressive
+lidar scene generation and understanding. In The Thirty-
+ninth Annual Conference on Neural Information Processing
+Systems, 2025. 1
+13

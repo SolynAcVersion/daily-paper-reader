@@ -1,0 +1,1857 @@
+CivilCADBench: Benchmarking Multimodal LLMs for
+Understanding, Reconstructing, and Designing
+Civil Engineering Drawing Sets
+Zelin Zheng1
+Difei Wu2,†
+Xinyan Liu1,3
+Minghong Chen2
+Antoni B. Chan3
+Difan Zou4,†
+1Harbin Institute of Technology (Weihai)
+2Tongji University
+3City University of Hong Kong
+4The University of Hong Kong
+†Corresponding authors
+ https://agenticivil.com/civilcadbench/
+Abstract
+Civil infrastructure is designed, built, and maintained through engineering drawing sets, yet preparing
+and revising them remains labour-intensive and calls for automation. Multimodal large language models
+(MLLMs) are promising candidates, but assessing them requires a benchmark grounded in real engineering
+practice. We introduce CivilCADBench, a benchmark for understanding, reconstructing, and designing
+civil engineering drawing sets, built from real infrastructure drawings and source CAD files containing over
+250,000 CAD entities. Unlike parametric 3D CAD models, these drawings are dense, layered, and multi-sheet;
+and since prints are lossy projections with no pixel trace of layers, a file can print correctly yet remain
+wrongly organised. CivilCADBench comprises three task families of increasing difficulty: understanding
+tasks are evaluated with 2,183 expert-reviewed questions ranging from single sheets to whole sets, while
+reconstruction and design tasks are agentic, requiring models to rebuild printed pages as editable CAD
+files, either as single pages or entire drawing sets, and to produce new designs. These tasks are performed
+across 232 pages, 28 sets, and 19 design tasks, and evaluated by a deterministic scorer that compares model
+outputs with the designers’ source files on geometry, layers, text, and dimensions. We evaluate seven frontier
+MLLMs on CivilCADBench, and find that they read and redraw printed content accurately but recover the
+file structure poorly: the best model scores above 90% in understanding and single-page reconstruction, yet
+only 60% on layer assignment and 48% on design. Grounded in real engineering practice, CivilCADBench
+exposes both the capabilities and the limitations of frontier models in professional civil engineering, laying a
+foundation for next-generation models and agentic systems for intelligent civil engineering.
+(a) Understanding: what each answer must bind
+Datum
+View
+Cross-view
+Instance
+Scope
+Table
+Evidence
+one page
+few + decoys
+whole set
+(b) Reconstruction and design: rebuild the editable CAD file behind the pixels
+Scored file to file against the designer’s source on
+geometry
+layers
+text
+dimensions
+harder from left to right
+L1 · Rebuild a page
+pixels in, editable CAD file out
+pixels
+source layers
+rebar
+outline
+dimension
+text
+symbol
++ 4 more
+layers and live dimensions are invisible in
+the print
+L2 · Rebuild a set
+a whole set in, one file per page out
+input: the 5 to 14 pages of one set
+page 1 · layout sheet
+▲  same slab, same length 600  ▼
+page 2 · rebar sheet
+shared values must agree in the output
+L3 · Design a page
++ redraw it under new parameters
+given: reference page
+↓  main bar 3430 → 5042 mm
+designer’s page
+wider and skewed
+model output
+✗ kept rectangular
+Figure 1: Overview of CivilCADBench. CivilCADBench covers the drawing work of civil engineering: understanding
+a drawing, reconstructing the CAD file behind it and designing a new sheet. (a) Understanding: multi-select questions
+are written from binding points, where a printed value must be tied to the object it describes (six types shown), and
+are asked over one page, a few pages or a whole unit. (b) Reconstruction and design, in rising difficulty: rebuild one
+page as an editable CAD file (L1), a whole set whose shared values must agree (L2) and a withheld page from its
+reference page and new parameters (L3), all scored against the source file.
+arXiv:2611.28853v1  [cs.CV]  21 Nov 2026
+
+
+1
+Introduction
+Civil infrastructure depends on drawing sets throughout its life. A set contains tens to hundreds of sheets
+and fixes every dimension and quantity in the project, down to individual reinforcing bars [1]. The same
+set accompanies the project from design through construction to long-term maintenance, yet each stage and
+each party uses it differently. Reviewers and contractors understand the printed sheets, and most parties
+hold prints rather than source files [2]. The designer keeps the CAD files, and a print is a lossy projection
+of them: the layer assignment of each entity disappears. This loss becomes a practical problem when an
+existing structure must be maintained or repaired. Engineers often have only the record drawings [3–5], so
+they must reconstruct an editable file from those prints. Reconstruction has to recover the structure that
+printing discarded while keeping shared values consistent across sheets. Designers face a similar constraint
+when they design new sheets by adapting existing files to new parameters, because the result must remain
+coherent with the rest of the set. This work remains largely manual and repetitive [6], yet it requires a correct
+reading of the drawing at every step, which makes it a natural target for multimodal large language models
+(MLLMs) acting as agents.
+Research on CAD generation has so far targeted parametric 3D models: methods and benchmarks generate
+construction sequences or CAD programs for solids from text, images, point clouds or three-view drawings [7–
+13], and success is measured mainly on the resulting shape. However, civil engineering drawings are dense,
+layered 2D sheets delivered as sets rather than parametric solids, so a usable file must preserve layer semantics
+and cross-sheet consistency, neither of which a shape metric captures. One sheet holds hundreds to thousands
+of entities, and every entity lies on a named layer such as structure outline, reinforcement or dimensions [14].
+Layers let an engineer select, hide or edit all entities of one kind at once, but they leave no trace in the pixels
+of a print, so moving every reinforcement bar onto the outline layer yields the same pixels but a worse file
+(Figure 3). The same member also recurs across plans, sections and schedules, so its values must be read and
+written consistently over many sheets.
+In the civil engineering domain, existing evaluations have largely centred on understanding.
+Drawing
+benchmarks ask questions about construction, architectural and large-format sheets [15–17], among which
+AEC-Bench [18] comes closest to practice: it has agents review multi-sheet drawing sets and specifications for
+injected defects. These benchmarks test how well a model reads what is printed and leave open whether it
+can deliver the file that reconstruction and design depend on. Only a few works go beyond understanding,
+and even they evaluate something other than the drawing file itself: DrafterBench [6] grades the tool calls
+that revise a drawing, and TriView2CAD [19] reads fifteen parameters from three-view drawings of bridge
+piers. A benchmark close to engineering practice is therefore needed to measure whether MLLMs can actually
+carry out drawing work against the real artifacts and design source files engineers rely on.
+We introduce CivilCADBench (Figure 1), a benchmark for understanding, reconstructing and designing civil
+engineering drawing sets, built from the source CAD files of real infrastructure projects. Its pages are complete
+construction sheets: the source files comprise over 250,000 CAD entities, with a median of 523 per page. In
+understanding, a model answers 1,800 single-sheet and 383 multi-sheet questions; all were reviewed by civil
+engineering experts, and the multi-sheet ones are paired with short-answer probes that locate what a model
+misreads. Reconstruction and design form three levels of rising difficulty: an agent rebuilds one printed page
+as an editable CAD file (L1, 232 pages), rebuilds a whole set whose shared values must agree across pages
+(L2, 28 sets), and designs a withheld page from the page it was derived from and the new parameters, as
+designers do when a member changes size (L3, 19 tasks).
+We evaluate seven MLLMs and find a consistent pattern: models read and redraw what a drawing shows well,
+but recover the structure of the file behind it poorly. The best model scores over 93% in understanding and
+91% in single-page reconstruction, yet only 60% on layer assignment, which leaves no trace in the pixels, and
+48% on design, where values must be computed. Open models come close only in single-page reconstruction
+(81%) and trail in understanding (64%), set reconstruction and design. Since every ground truth is paired
+with its print and scoring is deterministic, CivilCADBench measures the abilities that these models lack and
+provides label-free data to train them. In summary, this paper makes three contributions.
+• We introduce CivilCADBench, to our knowledge the first benchmark to evaluate the understanding,
+2
+
+
+Table 1: Comparison of CivilCADBench with the closest benchmarks. U, R, D: understanding, reconstruction
+and design tasks. Real: data from real projects rather than authored or synthetic. Sets: tasks need several sheets of
+one set. Layers: named layers are part of the target. Det.: scoring is deterministic, with no LLM or human judge. ◦:
+partly; –: not stated.
+Benchmark
+Domain
+U
+R
+D
+Real
+Sets
+Layers
+Det.
+Scored on
+3D CAD models
+CADBench [11]
+mechanical parts
+✗
+✓
+✗
+◦
+✗
+✗
+✓
+3D shape
+BenchCAD [10]
+mechanical parts
+✓
+✓
+✓
+✗
+✗
+✗
+✓
+3D shape
+Param. CAD Bench [12]
+mechanical parts
+✗
+✓
+✓
+✗
+✗
+✗
+✓
+3D shape
+Engineering drawings
+MechVQA [20]
+mechanical drawings
+✓
+✗
+✗
+✓
+✗
+✗
+✗
+answers
+LED-BENCH [17]
+large-format sheets
+✓
+✗
+✗
+✓
+✗
+✗
+✗
+answers
+DrawingVQA [15]
+building structures
+✓
+✗
+✗
+✓
+◦
+✗
+✓
+answers
+AEC-Bench [18]
+building projects
+✓
+✗
+✗
+✓
+✓
+✗
+✓
+findings
+TriView2CAD [19]
+bridge piers
+✓
+✗
+✗
+◦
+✗
+✗
+✓
+parameters
+DrafterBench [6]
+civil drawings
+✗
+✗
+◦
+✓
+✗
+✗
+✓
+tool calls
+AutoCAD Bench [21]
+2D and 3D CAD
+✗
+✓
+✗
+–
+✗
+–
+◦
+gold file
+CivilCADBench
+civil drawing sets
+✓
+✓
+✓
+✓
+✓
+✓
+✓
+answers, source file
+reconstruction and design of engineering drawings together, on the drawing sets of real infrastructure
+projects with the designers’ layered source files as ground truth.
+• We build the data and the scorer so that no manual labels are needed: each input page and its ground
+truth come from one source file, and a deterministic scorer, verified by fault injection, compares files on
+geometry, layers, text and dimensions, including what the print hides.
+• We show that frontier MLLMs reproduce what a drawing shows but fall well short in organising it
+into layers and in designing a new page, and our analysis traces this limit to the structure behind the
+drawing, namely its layer semantics and value dependencies, while reading a drawing well turns out to
+predict little about producing it.
+2
+Related Work
+CAD generation benchmarks. Our task is closest to CAD generation, where models write CAD through
+code, with methods that produce construction sequences or programs for 3D models from text, point clouds
+or drawings [7–9, 22], and recent benchmarks evaluate CAD programs written by language models and
+agents [10–12, 23–26]. They measure mainly the resulting shape, whereas a 2D drawing set also carries
+meaning in layers, text, dimensions and agreement between sheets, which call for file-level scoring. We
+therefore keep the protocol of writing CAD through code and score the file itself.
+Engineering drawing benchmarks. Drawings have mostly been studied as something to read, from
+symbol spotting on floor plans [27, 28] to question answering with MLLMs on mechanical drawings [20, 29],
+construction drawings [15], architectural plans [16, 30, 31] and large-format sheets [17], and to coding agents
+that review multi-sheet building projects [18]. They measure how well a model reads a drawing and leave
+open whether it can deliver one; the few works that go further target proxies of the file, such as tool calls [6],
+bridge-pier parameters [19], floor plans [32] or redrawn drawings [21], and none scores a whole set against the
+designer’s layered source file (Table 1; Section A.1). Our understanding track borrows from long-document
+benchmarks [33–36] the practice of giving each question’s evidence pages and asking over the whole unit, and
+adds short-answer probes [37, 38] that show where a wrong answer comes from.
+From raster images to editable files. Vectorisation recovers primitives from technical drawings and floor
+plans [39, 40], and with MLLMs image-to-structure tasks have spread to charts, webpages, slides and vector
+graphics [41–47]. These works compare renderings or ask a model to judge, and layer membership stays
+invisible to both (Figure 3); in order to make it visible, we score the file against its source.
+3
+
+
+1,800
+Single-Sheet
+items
+10
+100
+1,000
+10,000
+entities per page (median 523)
+0
+20
+40
+60
+pages
+small
+108
+medium
+96
+large
+28
+0
+20
+40
+share of entities (%)
+outline
+hatch
+rebar
+text
+dimension
+symbol
+hidden
+centre
+table
+41%
+16%
+16%
+10%
+7%
+6%
+2%
+1%
+0.5%
+Q
+A
+B
+wrong datum
+C
+D
+wrong view
+E
+wrong instance
+F
+wrong scope
+Instance
+879
+Cross-view
+362
+Table
+187
+Datum
+185
+Scope
+94
+View
+91
+(d) 232 reconstruction pages by size
+(e) Entities by target layer
+(c) Understanding items
+(a) Reconstruction and design
+input pixels and ground truth come from the same source file
+Source DWG
+the designers' CAD files
+Flatten and clean
+one page per layout
+Layer mapping
+source layers to target layers
+Monochrome plot
+raster only, layers are gone
+Tasks
+three task levels
+L1 page
+L2 set
+L3 design
+Scorer verification
+faults must cost points
+(b) Understanding
+every wrong option is the result of one named misbinding
+Drawing units
+multi-sheet drawing sets
+Binding points
+where a value meets an object
+Item writing
+multi-select items with probes
+Compiler
+no leaked values
+reject
+Agent review
+checked on the drawing
+reject
+Expert review
+every item
+reject
+Released items
+scored by exact match
+Single-Sheet
+one page
+Few-Sheet
+evidence pages given
+Full-Set
+search the whole unit
+?
+ground truth
+input
+source: full score
+layers swapped: lower
+Figure 2: Construction and contents of CivilCADBench. (a) Reconstruction and design: each layout of the
+designers’ CAD files is flattened into one page, its layers are mapped to nine target layers to give the ground truth,
+and a monochrome plot of the same file is the input; faults injected into the ground truths verify the scorer. (b)
+Understanding: items are written from binding points on real drawing sets, and a compiler, an independent agent and
+civil engineering experts check every item. Steps in amber are checks. (c) Single-Sheet items by binding type. (d)
+Entities per page of the reconstruction pages, by size tier. (e) Share of entities on each target layer.
+Table 2: Statistics of CivilCADBench.
+Track
+Unit
+Count
+Reconstruction
+and design
+L1 pages
+232
+Entities (median per page)
+257.7k (523)
+L2 sets (pages)
+28 (230)
+L3 design tasks
+19
+Understanding
+Single-Sheet items
+1,800
+Few-Sheet parents / probes
+383 / 1,953
+Full-Set parents / probes
+330 / 1,989
+3
+CivilCADBench
+In order to measure drawing work as engineers actually do it, we build CivilCADBench on three principles.
+First, the target is the designers’ own file, and the input is a plot of that same file, so no annotation is needed.
+Second, we score files, because printing discards the layers and only a comparison of files can check them.
+Third, our questions target binding, since the difficulty of reading a drawing lies in tying each number to its
+object.
+4
+
+
+3.1
+Task formulation
+To make precise what printing throws away, we model a page as a file F, a set of entities that each have a
+geometry, a type (line, arc, hatch, text or dimension), a layer and, for text and dimensions, a value, and a
+drawing set as D = {F1, . . . , Fn} whose pages share values that must agree. The designer draws each page
+from parameters θ, such as a slab width, under the rules of the design office, F = G(θ). The plotting π maps
+a file to pixels and is many-to-one: it drops the layers, turns a dimension into lines and text, and cuts the link
+between the printed values and θ.
+Each task family then starts from the print and asks for one more thing that plotting left out (Table 2).
+Understanding asks only for what is printed, a = U(π(D), q); its three tiers differ in how much of D must be
+searched. Reconstruction asks for the structure plotting dropped: the model inverts the plot, ˆD = R(π(D)),
+for one page (L1) or a set (L2), where shared values must also agree, and because π is many-to-one we compare
+ˆD with D itself. Design asks for the rules behind the values: given a reference page F, the prints of the rest
+of the set and a change from θ to θ′, produce F ′ = G(θ′) (L3); Sections 4 and 5 follow this ladder.
+3.2
+Benchmark construction
+Construction drawings arrive as coordinated sets in which the same member recurs across plans, sections, and
+schedules, so a model that reads only a print must recover editable geometry together with the cross-page
+consistency that printing discards. We build the reconstruction data from 232 pages of bridge and tunnel
+construction drawings and their source DWG files (>250,000 entities; median 523 per page), flatten each
+paper-space layout into one A3 page, and save it as a DXF file, an open text format that code can read and
+write, to serve as ground truth (Figure 2a; Section A.2). The input is a monochrome office-style plot of the
+same file rasterised at 200 dpi into a PDF with no vector or text layer, so the agent sees exactly π(F) while
+the scorer sees F. Because line weight and line type are stored on each entity rather than on its layer, the
+print preserves what an entity is for but not the layer that names it. Since offices name layers freely, we map
+every source layer through per-project rules to one of nine functional layers (structure outline, reinforcement,
+hidden lines, centre lines, hatch, dimensions, text, symbols, and tables) and give the agent the same nine
+names, which requires it to infer each entity’s role from what the entity depicts. We also split pages into
+three size tiers by entity count (Figure 2d) to verify that page density alone does not drive the results.
+Reconstruction and design tasks.
+These tasks mirror practice at increasing scope and require the agent
+to produce editable drawings rather than descriptions. L1 places the agent as an engineer holding one record
+drawing and provides input.pdf plus a task statement that fixes the coordinate convention, the nine layers,
+and the expected entities, after which the agent writes output.dxf in a sandbox with Python, ezdxf [48],
+and a preview tool (Section E.3). L2 asks for a whole set because projects are delivered as sets and the same
+member recurs across plans, sections, and schedules; the agent receives all pages of one set (5 to 14), formed
+from the drawing numbers of one project, and writes one DXF per page with consistent layers and styles and
+identical values for recurring members. L3 follows how designers derive some pages from a sibling page of
+the same drawing number with new parameters, such as approach slabs of two widths, so the derived page
+is withheld as ground truth while the agent receives the sibling’s DXF and raster page, the rest of the set
+as rasters, and the new parameters (e.g. the slab widens from 325 to 350 cm with all else unchanged). We
+construct each task so that every changed value traces to the given parameters or pages, and we remove
+unreferenced blocks from the reference DXF, which ensures that parameter-dependent quantities such as bar
+counts, lengths, and schedule rows must change while everything else stays; we identify those changes by
+comparing the withheld page with its sibling.
+Understanding tasks.
+Binding is the central thread of these tasks because a printed value matters only
+once it is tied to the object it describes, so we build items around binding points (Figure 2b) such as a
+dimension line’s endpoints, an elevation’s datum, a section mark, a numbered schedule, a counting scope, or
+a cross-view reference. Each wrong option instantiates a specific misbinding that the drawing itself refutes,
+which makes a wrong choice diagnostic of the binding that failed. We design stems to describe the task
+without naming the trap and allow at most two options to concern the same attribute, so the wording never
+reveals the answer. Single-Sheet items are answerable from one page; Few-Sheet parents span several pages
+and include their evidence pages plus two look-alike decoys (same-format sheets from a different instance or
+5
+
+
+the same print for (b)–(d)
+score 100
+score 71.8
+0 px changed
+score 80.7
+0 px changed
+60
+70
+80
+90
+100
+score over 232 pages (mean, s.d.)
+all on one layer
+81.0
+swap rebar and outline
+86.7
+shift page 3 mm
+drop 10% lines
+drop 10% text
+1 digit in 10% text
+drop 10% dims
+1 digit in 10% dims
+jitter 10% lines
+layers only: print unchanged
+content and position
+(a) Printed sheet
+(b) Source layers
+(c) All on one layer
+(d) Rebar–outline swap
+outline
+rebar
+dimension
+symbol
+layers:
+(e) Injected faults
+Figure 3: Three files with the same print, and fault injection. (a) A ground-truth crop as printed. (b)–(d)
+Three files that all print as (a), coloured by layer: the source file (score 100), all entities on one layer (71.8) and the
+rebar and outline layers swapped (80.7). (e) Mean score and s.d. over the 232 ground truths after each injected fault;
+layer-only faults (red) cost the most, and no pixel metric sees them.
+competing tables); and Full-Set poses the same parents over the whole ∼30-page unit, where the model acts as
+an agent with a view_page tool for whole pages or zoomed boxes and a calculator within 16 steps and 24 page
+views, so comparing the last two tiers separates reading the evidence from finding it. Because a multi-sheet
+answer can fail by misreading a fact or by failing to combine facts, each parent includes short-answer probes
+that together determine every option. Read probes name the object and ask for a value, whereas bind probes
+refer to the object only through a property printed on another sheet, and typed scorers check a number with
+its unit, named slots, or endpoint pairs. A compiler rejects stems that leak a correct-option value, answer
+letters are balanced so that each letter accounts for roughly one sixth of the correct options, and an LLM
+agent drafts each item under a written protocol while an independent second LLM agent checks it against the
+drawing and three civil engineering experts review every item (Section A.4).
+3.3
+Evaluation metrics
+To keep scores reproducible, we use deterministic metrics throughout and no LLM or VLM judge.
+Reconstruction and design. For reconstruction and design, the scorer samples every curve at 0.25 mm and
+aligns the output to the ground truth by scale and translation, so files are compared as point sets regardless
+of entity type. Geometry F1 sg matches points within 1 mm; layer-aware F1 sl also requires the same target
+layer; text and dimension F1, st and sd, match strings within 6 mm with similarity at least 0.8 and identical
+numbers, where a text may match a dimension label and vice versa because some source pages store dimensions
+as exploded lines and text; sa is the share of entities on the nine layers, and a missing or unreadable output
+scores 0. The page score is the weighted mean S = P
+k∈C wksk/ P
+k∈C wk over the components C present in
+the ground truth, with (wg, wl, wa, wt, wd) = (0.25, 0.30, 0.10, 0.20, 0.15). The two layer components carry
+the largest share (0.40), since layers turn a picture into an editable file. Two further measures target the
+harder levels: L2 adds shared-value recall, the share of source values repeated across pages that the output
+also repeats, and L3 is scored by design recall, the share of values changed by the new parameters that the
+output writes correctly.
+Verification by fault injection. Before using the scorer, we check that it penalises real errors and ignores
+harmless differences: we inject one of ten kinds of faults into each of the 232 ground truths and score it
+(Figure 3e). Every content fault, such as dropped text or a changed digit, lowers the score, while a 3 mm shift
+of the whole page is largely absorbed by registration (98.6). The two faults that only move entities between
+layers cost the most (81.0 and 86.7 on average) although every printed pixel stays the same.
+Understanding. Each item has six options, one to four of them correct, and is scored by exact match, so a
+random guess succeeds with probability 1/56. In order to separate reading from combining, we group each
+parent with its probes; a solution path is a set of probes that suffices to decide the parent. Local coverage
+6
+
+
+Table 3: Main results on reconstruction (L1, L2), design (L3) and understanding. L1: page score (Score),
+geometry, text and dimension F1 (Geom., Text, Dim.) and layer-aware F1 (Layer). L2: page score, its difference from
+L1 (vs. alone) and the share of values printed on several pages of a set that the output reproduces (Shared). L3:
+share of changed values written correctly (Recall) and page score minus that of copying the reference page (vs. copy).
+Understanding: exact-match accuracy per tier. †: its API encodes an image in about 1,024 tokens, so each page is sent
+with its 2×2 tiles. Best per column in bold.
+L1: rebuild a page
+L2: rebuild a set
+L3: design a page
+Understanding
+Model
+Score Geom.
+Text
+Dim. Layer Score vs. alone Shared Recall
+vs. copy
+Single
+Few
+Full
+GPT-6 Astra [49]
+91.2
+95.5
+91.7
+94.6
+59.9
+87.8
+−3.4
+85.3
+47.9
+−6.0
+93.3
+95.3 94.5
+GPT-6.1 Sol [50]
+90.4
+94.8
+90.9
+92.7
+58.9
+85.9
+−4.5
+83.4
+49.1
+−8.9
+91.5
+92.2
+89.7
+GPT-5.6 Sol [51]
+59.8
+66.0
+48.7
+44.7
+40.8
+36.6
+−23.2
+31.7
+40.3
++1.0
+72.2
+75.5
+69.4
+DeepSeek-V4.1-Flash† [52]
+81.3
+83.7
+80.5
+80.9
+63.2
+55.4
+−25.9
+62.1
+37.8
+−2.1
+60.4
+63.8
+58.7
+Qwen3.8-27B [53]
+36.2
+40.5
+38.4
+43.2
+30.1
+14.5
+−21.7
+18.4
+6.3
+−48.3
+58.2
+61.4
+53.6
+GLM-5.3-Flash [54]
+76.1
+82.4
+74.3
+75.6
+70.8
+47.2
+−28.9
+53.5
+19.2
+−4.6
+57.4
+60.2
+52.8
+Qwen3.5-9B [55]
+5.6
+10.4
+6.3
+2.5
+1.8
+0.0
+−5.6
+0.0
+0.0
+−64.1
+34.3
+43.1
+8.2
+(LC) is the share of groups where all probes of some solution path are right (the model read the facts it needs),
+and compositional accuracy (CA) the share of those groups whose parent is also right (it then combined
+them) [37].
+4
+Experiments
+We evaluate seven MLLMs: three frontier closed models: GPT-6 Astra [49], GPT-6.1 Sol [50], and GPT-
+5.6 Sol [51]; and four open models: Qwen3.8-27B [53], Qwen3.5-9B [55], DeepSeek-V4.1-Flash [52] and
+GLM-5.3-Flash [54]. All seven are evaluated on understanding, reconstruction and design, with high reasoning
+effort used for all models. Reconstruction and design runs are agentic: each model writes and runs its own
+code in the sandbox, previews its DXF against the input, and submits once (Figure 10), whereas Single-Sheet
+items and Few-Sheet parents are answered in one turn. We use Wilcoxon signed-rank tests and bootstrap
+intervals, plus McNemar’s test for access-tier comparisons. Our goal is to identify where model performance
+breaks down as the tasks increasingly require information that is discarded during printing; the results are
+then presented in Table 3 in the same order.
+4.1
+Results on reconstruction and design tasks
+We begin with single pages (L1), which test whether a model can trace a drawing. The two GPT-6 models
+achieve mean scores of 91.2 and 90.4, while GPT-5.6 Sol reaches 59.8 and three of the open models 36.2 to
+81.3 (Table 3); the fourth, Qwen3.5-9B, scores 5.6 here and zero on sets and design, and the ranges below
+leave it out.
+The picture changes once a page has to be organised as well as drawn. Layer-aware F1 is only 59.9 and 58.9
+for the GPT-6 models, and the best layer score comes from GLM-5.3-Flash (70.8), which keeps 86% of its
+geometry F1 once the layer is required, against 63% for GPT-6 Astra, so layer recovery is a separate ability
+from tracing (Section 5). Rebuilding a whole set (L2) is harder still: a page scores only 3.4 and 4.5 points
+lower inside a set than alone for the GPT-6 models but 22 to 29 points lower for the other models, and since
+the pages are the same, the loss comes from handling many of them in one run; shared values suffer too, with
+85 and 83% reproduced by the GPT-6 models and 18 to 62% by the others.
+Design (L3) is where every model falls furthest: since values must be computed, we ask how many of the
+changed values a model writes correctly, and even the models that trace a page accurately get fewer than half
+right (48 and 49% for the GPT-6 models, 6 to 40% for the others). The edits also cost more than they gain:
+copying the reference page unchanged would score 6.0 and 8.9 points higher than the two GPT-6 models.
+GPT-5.6 Sol stays level with the copy (+1.0) only because it leaves more values unchanged (Section C.2), so
+the page score alone would favour the model that edits least.
+7
+
+
+geometry  100  ·  layer  77  ·  text  99
+geometry  62  ·  layer  49  ·  text  7
+table drawn at the wrong size, most text lost
+geometry  100  ·  layer  12  ·  text  89
+geometry  100  ·  layer  11  ·  text  89
+Bar schedule
+Input pixels
+Source file
+GPT-6 Astra   92.9
+GPT-5.6 Sol   43.0
+Pier detail
+Input pixels
+Source file
+GPT-6 Astra   71.5
+GPT-6.1 Sol   71.1
+outline
+rebar
+hidden
+centre
+hatch
+dimension
+text
+symbol
+table
+layer colours
+input: monochrome print
+Figure 4: Qualitative comparison of single-page reconstruction (L1). The same crop is shown in every column;
+the page score follows the model name, and component F1 below it is green at 85 or above and red below. Top:
+GPT-6 Astra reproduces the bar schedule exactly; GPT-5.6 Sol draws the table at the wrong size and loses most text.
+Bottom: both GPT-6 models redraw the pier detail line for line (geometry F1 100), but few of their lines carry the
+layer of the source file (layer-aware F1 12 and 11).
+0
+50
+100
+parent accuracy (%)
+GPT-6 Astra
+GPT-6.1 Sol
+GPT-5.6 Sol
+DeepSeek-V4.1-Flash
+Qwen3.8-27B
+GLM-5.3-Flash
+Qwen3.5-9B
+−1.6
+−3.3
+−5.8
+−7.6
+−7.0
+−8.5
+−31.8
+Few-Sheet
+Full-Set
+−15
+0
++10
+change (points)
++6.1
+−1.4
++3.4
+−3.3
++5.3
+−7.0
+−12.6
+−4.4
+−14.4
+−4.9
+−13.5
+−4.1
+too few groups
+(a) Same 330 parents
+(b) Change in LC and CA
+LC: reads facts
+CA: combines
+Figure 5: Understanding with the evidence given (Few-Sheet) and to be found (Full-Set). (a) Accuracy
+on the same 330 parents in both tiers. (b) Change from Few-Sheet to Full-Set in local coverage LC (groups with all
+probes of a solution path right) and compositional accuracy CA (parent right given LC): finding the pages costs open
+models, mainly in LC, but not the strongest one.
+4.2
+Results on understanding tasks
+Turning to reading, with the evidence in front of them the GPT-6 models answer 89.7 to 95.3% of the
+questions on every tier, close to the ceiling, while the open models answer 34 to 64% (Table 3). Splitting
+Single-Sheet accuracy by binding type shows what separates good readers from weak ones (Table 4): table
+lookups, which resemble reading a document, are the easiest for every model, whereas datum items fall to
+8
+
+
+Table 4: Single-Sheet accuracy (%) by binding type. Inst.: instance; Cross: cross-view. †: each page is sent with
+its 2×2 tiles.
+Model
+Table Inst. Cross Datum View Scope
+GPT-6 Astra [49]
+95.7
+94.2
+92.5
+94.5
+87.8
+87.0
+GPT-6.1 Sol [50]
+98.4
+91.9
+89.7
+91.3
+85.7
+85.9
+GPT-5.6 Sol [51]
+87.2
+71.7
+67.4
+71.9
+76.9
+62.8
+DeepSeek-V4.1-Flash† [52]
+63.5
+63.1
+57.6
+58.4
+50.6
+53.4
+Qwen3.8-27B [53]
+75.4
+60.2
+51.9
+48.1
+57.1
+52.1
+GLM-5.3-Flash [54]
+61.9
+58.7
+55.4
+56.2
+48.0
+55.4
+Qwen3.5-9B [55]
+55.6
+34.2
+31.5
+23.8
+24.2
+34.0
+wider and skewed
+kept rectangular
+Plan view
+Reference page (given)
+Designer's page (ground truth)
+GPT-6 Astra   design recall 43%
+Bar schedule
+value that must change
+changed correctly
+wrong value
+left at the reference value
+Figure 6: An example of design (L3). The task lengthens the transverse main bar of an abutment cap (bar
+3A) from 3430 to 5042 mm. The designer’s cap is wider and skewed, so counts, lengths and totals change (yellow).
+GPT-6 Astra gets bars 1, 2 and 3A right (green), but miscomputes bar 3, leaves bar 4 unchanged and gets the totals
+wrong (red): it finds the change but miscomputes it.
+48.1% for Qwen3.8-27B and 23.8% for Qwen3.5-9B.
+To test whether finding the evidence costs the open models more, we compare Few-Sheet and Full-Set on the
+330 parents asked in both tiers (Figure 5a): GPT-6 Astra hardly moves (96.1 to 94.5%), whereas GPT-6.1 Sol,
+GPT-5.6 Sol and Qwen3.8-27B each lose three to seven points, GLM-5.3-Flash and tiled DeepSeek-V4.1-Flash
+about 8, and Qwen3.5-9B from 40.0 to 8.2%. The probes locate the loss in reading: for Qwen3.8-27B, local
+coverage drops from 55.9 to 41.5% between the two tiers, much more than compositional accuracy does
+(Figure 5b), and GLM-5.3-Flash and DeepSeek-V4.1-Flash behave similarly.
+5
+Analysis
+The results share one shape: models perform well on what a print shows and degrade as a task demands more
+of what printing discarded. In particular, GPT-6 Astra scores 93 to 95% in understanding and reaches 91.7 to
+95.5 F1 on what is printed, yet only 62% of the points it places correctly sit on the correct layer (Figure 4).
+This demand is fair as a drafter assigns the nine layers from what an entity depicts, and the plot preserves
+line weight and type. Redrawing a line and deciding what it is for remain different acts, and in practice a
+file with the right lines on the wrong layers prints correctly but edits badly. The gap persists under more
+feedback, since a script that flags entities off the nine layers or with the wrong line type moves the L1 score of
+the GPT-6 models by only −0.1 and +0.6.
+Across a set, what limits the models is how they spend effort. A set holds 5 to 14 pages, yet a set run takes
+only 1.2 to 2.5 times the steps of a single-page run, so each page receives a fraction of its solo effort. The loss
+9
+
+
+then falls on what is written more than on what is drawn: from L1 to L2, GPT-6 Astra loses little geometry
+F1 but far more text and dimension F1 (Section E.4), and the loss grows with set size, from a small drop at
+up to 7 pages to a large one at 11 or more. No model appears to plan its effort over a set.
+Design demands the most and fails most clearly. The two GPT-6 models remove 82 and 81% of the reference
+values that must go but write only 48 and 49% of the new ones correctly (Section C.2), so they know what
+a change touches but miscompute what it becomes. In the abutment-cap task of Figure 6, GPT-6 Astra
+recomputes two bar counts but keeps the plan rectangular, derives 7902 instead of 8712 mm for bar 3, and
+leaves bar 4 unchanged, which makes every total wrong. Design values depend on one another through the
+drawing’s rules, since counts follow from width and spacing, lengths from geometry, and totals from both, so
+one early error spreads downstream and every wrong edit loses a value that copying would have kept.
+Finally, reading a drawing predicts little about producing one. DeepSeek-V4.1-Flash answers fewer Single-Sheet
+questions than GPT-5.6 Sol (60.4 against 72.2%) yet rebuilds a page far better (81.3 against 59.8), plausibly
+because a question needs one fact while a file needs every entity, style, and value.
+6
+Conclusion
+We introduced CivilCADBench, a benchmark of the drawing work behind civil infrastructure, built from real
+projects with the designers’ source files as ground truth. Its central lesson is that a print is a lossy projection
+of a file: the best models read the print and redraw a page accurately, but fall short of recovering layers, the
+consistency of a set and the dependence of values on parameters. A reconstruction that prints like the original
+thus still needs checking, and since every ground truth is paired with its plot, the missing abilities can be
+trained without manual labels.
+Future work will extend CivilCADBench to more structure types, disciplines and drafting standards, and
+from clean plots to scanned and marked-up prints. The scorer compares a model’s file with the designers’ file
+and does not check structural adequacy or code compliance.
+References
+[1] Xin Zhang, Lissette Iturburu, Juan Nicolas Villamizar, Xiaoyu Liu, Manuel Salmeron, Shirley J. Dyke, and Julio
+Ramirez. Large language model agent for structural drawing generation using ReAct prompt engineering and
+retrieval augmented generation. arXiv preprint arXiv:2507.19771, 2025.
+[2] Mohsen Foroughi Sabzevar, Masoud Gheisari, and James Lo. Analyzing the pros and cons of paper-based 2D
+drawings in construction: A survey of U.S. construction professionals. International Journal of Construction
+Management, 25(4):428–438, 2025.
+[3] Temitope Akanbi and Jiansong Zhang. Framework for developing IFC-based 3D documentation from 2D bridge
+drawings. Journal of Computing in Civil Engineering, 36(1), 2022.
+[4] Yunfan Zhao, Xueyuan Deng, and Huahui Lai. Reconstructing BIM from 2D structural drawings for existing
+buildings. Automation in Construction, 128:103750, 2021.
+[5] Cheng Zhang, Yang Zou, and Johannes Dimyadi. A systematic review of automated BIM modelling for existing
+buildings from 2D documentation. In Proceedings of the 38th International Symposium on Automation and
+Robotics in Construction, pages 220–226, 2021.
+[6] Yinsheng Li, Zhen Dong, and Yi Shao. Drafterbench: Benchmarking large language models for tasks automation
+in civil engineering. arXiv preprint arXiv:2507.11527, 2025.
+[7] Rundi Wu, Chang Xiao, and Changxi Zheng. DeepCAD: A Deep Generative Network for Computer-Aided Design
+Models. arXiv preprint arXiv:2105.09492, 2021.
+[8] Mohammad Sadil Khan, Sankalp Sinha, Talha Uddin Sheikh, Didier Stricker, Sk Aziz Ali, and Muhammad Zeshan
+Afzal. Text2CAD: Generating Sequential CAD Models from Beginner-to-Expert Level Text Prompts. arXiv
+preprint arXiv:2409.17106, 2024.
+[9] Danila Rukhovich, Elona Dupont, Dimitrios Mallis, Kseniya Cherenkova, Anis Kacem, and Djamila Aouada.
+CAD-Recode: Reverse Engineering CAD Code from Point Clouds. arXiv preprint arXiv:2412.14042, 2024.
+10
+
+
+[10] Haozhe Zhang, Kaichen Liu, Miaomiao Chen, Lei Li, Shaojie Yang, Cheng Peng, and Hanjie Chen. BenchCAD: A
+Comprehensive, Industry-Standard Benchmark for Programmatic CAD. arXiv preprint arXiv:2605.10865, 2026.
+[11] Anna C. Doris, Jacob Thomas Sony, Ghadi Nehme, Era Syla, Amin Heyrani Nobari, and Faez Ahmed. CADBench:
+A Multimodal Benchmark for AI-Assisted CAD Program Generation. arXiv preprint arXiv:2605.10873, 2026.
+[12] Mei Chen, Yu Xia, and Haipeng Mao. Parametric CAD Bench v3: Evaluating Agentic Parametric CAD Authoring
+from Text and Engineering Drawings. arXiv preprint arXiv:2611.02659, 2026.
+[13] Licheng Zhang, Bach Le, Naveed Akhtar, Siew-Kei Lam, and Duc Ngo. Large language models for computer-aided
+design: A survey. ACM Computing Surveys, 58(9):1–39, 2026.
+[14] International Organization for Standardization. ISO 13567-1:2017 technical product documentation: Organization
+and naming of layers for CAD, part 1: Overview and principles, 2017.
+[15] Yoonhwa Jung, Junryu Fu, and Mani Golparvar-Fard. DrawingVQA: A Real-World Benchmark for Multi-Depth
+Visual-Textual Reasoning on Construction Drawings. arXiv preprint arXiv:2607.15418, 2026.
+[16] Aleksei Kondratenko, Mussie Birhane, Houssame E. Hsain, and Guido Maciocci. AECV-Bench: Benchmarking
+Multimodal Models on Architectural and Engineering Drawings Understanding. arXiv preprint arXiv:2601.04819,
+2026.
+[17] Ke Li, Tianyi Wang, Enning You, Chaoqun Wan, Zhen Huang, Shuxian Liang, and Xian-Sheng Hua. LED-BENCH:
+A Benchmark for Large-format Engineering Drawing Understanding. arXiv preprint arXiv:2610.19571, 2026.
+[18] Harsh Mankodiya, Chase Gallik, Theodoros Galanos, and Andriy Mulyar. AEC-Bench: A Multimodal Benchmark
+for Agentic Systems in Architecture, Engineering, and Construction. arXiv preprint arXiv:2603.29199, 2026.
+[19] Ke Niu, Zhuofan Chen, Haiyang Yu, Yuwen Chen, Teng Fu, Mengyang Zhao, Bin Li, and Xiangyang Xue.
+CReFT-CAD: Boosting Orthographic Projection Reasoning for CAD via Reinforcement Fine-Tuning. In Advances
+in Neural Information Processing Systems, 2025.
+[20] Qian Kou, Xiaofeng Shi, Yulin Li, Xiaosong Qiu, Xinyang Wang, Hua Zhou, and Cao Dongxing. MechVQA:
+Benchmarking and Enhancing Multimodal LLMs on Comprehensive Mechanical Drawing Understanding. arXiv
+preprint arXiv:2605.30794, 2026.
+[21] Markov AI. AutoCAD Bench. https://huggingface.co/datasets/markov-ai/autocad-bench-tasks, 2026.
+Hugging Face dataset, accessed November 2026.
+[22] Feiwei Qin, Shichao Lu, Junhao Hou, Changmiao Wang, Meie Fang, and Ligang Liu. Drawing2CAD: Sequence-to-
+Sequence Learning for CAD Generation from Vector Drawings. arXiv preprint arXiv:2508.18733, 2025.
+[23] Harmanjot Singh, Abhra Dubey, and Jorge Alejandro Amador Herrera. CADEngBench: It Looks Like CAD,
+but Does It Work? Evaluating Parametric Design, Assembly Reasoning, and Physics Simulation. arXiv preprint
+arXiv:2608.09296, 2026.
+[24] Zihan Dong, Yuanzhe Liu, Zhiyuan Ma, Qishi Zhan, Dehan Kong, Guohao Li, and Kaixin Li. CADWorld:
+Computer-Use Benchmark for Long-Horizon Computer-Aided Design. arXiv preprint arXiv:2609.16251, 2026.
+[25] Hongcheng Gao, Hailong Qu, Yu Lei, Henghui Sun, Haoyang Li, Yipeng Wei, Naihao Xue, Xiaohan Yu, Zhuo Tao,
+Yihe Zang, Yajiao Wang, Jingyi Tang, Yi Li, Jingjing Zhou, Jie Luo, Bohan Zeng, Chengyu Shen, Hao Jiang,
+Chong Chen, Bowen Qu, Olive Huang, and Zeqiang Wang. EngiWorld: What Can Frontier Agents Deliver in
+Professional Engineering Environments? arXiv preprint arXiv:2609.37686, 2026.
+[26] Qiang Zou, Jiajun Shen, Zhijie Yang, Yuhao Wang, Shitianyi Leng, and Dongshuo Yin. Assessing the CAD
+capabilities of general-purpose AI models: A case study of GPT-6 Astra. arXiv preprint arXiv:2610.24451, 2026.
+[27] Zhiwen Fan, Lingjie Zhu, Honghua Li, Xiaohao Chen, Siyu Zhu, and Ping Tan. FloorPlanCAD: A Large-Scale
+CAD Drawing Dataset for Panoptic Symbol Spotting. arXiv preprint arXiv:2105.07147, 2021.
+[28] Ruifeng Luo, Zhengjie Liu, Tianxiao Cheng, Jie Wang, Tongjie Wang, Xingguang Wei, Haomin Wang, YanPeng
+Li, Fu Chai, Fei Cheng, Shenglong Ye, Wenhai Wang, Yanting Zhang, Yu Qiao, Hongjie Zhang, and Xianzhong
+Zhao. ArchCAD-400K: A large-scale CAD drawings dataset and new baseline for panoptic symbol spotting. In
+Advances in Neural Information Processing Systems, 2025.
+11
+
+
+[29] Tengyue Wang, Kang An, Chenxu Du, Zhongyu Yang, Yuanchi Zhu, Xinqi Yang, Hebao Zhu, Ziliang Wang,
+FaQiang Qian, Yunli Yang, and Qibing Ren. MechReason: Benchmarking Multi-Image Multi-Hop Reasoning in
+Mechanical Engineering. arXiv preprint arXiv:2609.16012, 2026.
+[30] Chenxu Du, Kang An, Tengyue Wang, Zhongyu Yang, Xinqi Yang, Yuanchi Zhu, Hebao Zhu, Ziliang Wang,
+Faqiang Qian, Yunli Yang, and Qibing Ren. MMArch: Benchmarking Multimodal Reasoning Grounded in
+Architectural Evidence. arXiv preprint arXiv:2608.09281, 2026.
+[31] Qirui Shen, Wenda Wang, Jiachen Lu, Zilong Huang, Jin Bai, Lei He, Hongxuan Chen, and Weixin Huang.
+ArchSIBench: Benchmarking the Architectural Spatial Intelligence of Vision-Language Models. arXiv preprint
+arXiv:2605.20837, 2026.
+[32] Sizhong Qin, Ramon Elias Weber, and Xinzheng Lu. Tokenization allows multimodal large language models to
+understand, generate and edit architectural floor plans. In Proceedings of the IEEE/CVF Conference on Computer
+Vision and Pattern Recognition, 2026.
+[33] Rubèn Tito, Dimosthenis Karatzas, and Ernest Valveny. Hierarchical multimodal transformers for Multi-Page
+DocVQA. arXiv preprint arXiv:2212.05935, 2022.
+[34] Ryota Tanaka, Kyosuke Nishida, Kosuke Nishida, Taku Hasegawa, Itsumi Saito, and Kuniko Saito. SlideVQA: A
+Dataset for Document Visual Question Answering on Multiple Images. arXiv preprint arXiv:2301.04883, 2023.
+[35] Yubo Ma, Yuhang Zang, Liangyu Chen, Meiqi Chen, Yizhu Jiao, Xinze Li, Xinyuan Lu, Ziyu Liu, Yan Ma, Xiaoyi
+Dong, Pan Zhang, Liangming Pan, Yu-Gang Jiang, Jiaqi Wang, Yixin Cao, and Aixin Sun. MMLongBench-Doc:
+Benchmarking Long-context Document Understanding with Visualizations. arXiv preprint arXiv:2407.01523,
+2024.
+[36] Xiang Feng, Jiawei Zhou, Zhangfeng Huang, Kewei Wang, Shanshan Ye, Jinxin Hu, Zulong Chen, Yong Luo,
+and Jing Zhang. DocScope: Benchmarking Verifiable Reasoning for Trustworthy Long-Document Understanding.
+arXiv preprint arXiv:2605.08888, 2026.
+[37] Ofir Press, Muru Zhang, Sewon Min, Ludwig Schmidt, Noah A. Smith, and Mike Lewis. Measuring and Narrowing
+the Compositionality Gap in Language Models. arXiv preprint arXiv:2210.03350, 2022.
+[38] Runqi Qiao, Qiuna Tan, Guanting Dong, Minhui Wu, Chong Sun, Xiaoshuai Song, Zhuoma GongQue, Shanglin
+Lei, Zhe Wei, Miaoxuan Zhang, Runfeng Qiao, Yifan Zhang, Xiao Zong, Yida Xu, Muxi Diao, Zhimin Bao, Chen
+Li, and Honggang Zhang. We-Math: Does Your Large Multimodal Model Achieve Human-like Mathematical
+Reasoning? arXiv preprint arXiv:2407.01284, 2024.
+[39] Vage Egiazarian, Oleg Voynov, Alexey Artemov, Denis Volkhonskiy, Aleksandr Safin, Maria Taktasheva, Denis
+Zorin, and Evgeny Burnaev. Deep Vectorization of Technical Drawings. arXiv preprint arXiv:2003.05471, 2020.
+[40] Yuanqing Liu, Ziming Yang, Yulong Li, and Yue Yang. FloorplanVLM: A Vision-Language Model for Floorplan
+Vectorization. arXiv preprint arXiv:2602.06507, 2026.
+[41] Cheng Yang, Chufan Shi, Yaxin Liu, Bo Shui, Junjie Wang, Mohan Jing, Linran Xu, Xinyu Zhu, Siheng Li, Yuxiang
+Zhang, Gongye Liu, Xiaomei Nie, Deng Cai, and Yujiu Yang. ChartMimic: Evaluating LMM’s Cross-Modal
+Reasoning Capability via Chart-to-Code Generation. arXiv preprint arXiv:2406.09961, 2024.
+[42] Chenglei Si, Yanzhe Zhang, Ryan Li, Zhengyuan Yang, Ruibo Liu, and Diyi Yang. Design2Code: Benchmarking
+Multimodal Code Generation for Automated Front-End Engineering. arXiv preprint arXiv:2403.03163, 2024.
+[43] Josselin Somerville Roberts, Tony Lee, Chi Heem Wong, Michihiro Yasunaga, Yifan Mai, and Percy Liang.
+Image2Struct: Benchmarking Structure Extraction for Vision-Language Models. arXiv preprint arXiv:2410.22456,
+2024.
+[44] Xiaoqiu Wang, Yizhe Chi, Wenyi Li, Deyao Hong, Zhihan Shan, Mingju Gao, Kaisen Yang, Youjie Zheng, Calvin
+Xiao, and Qinhuai Na. PPTBench: Can Coding Agents Reconstruct the Visual World through Structured,
+Editable Slides. arXiv preprint arXiv:2609.29718, 2026.
+[45] Juan A. Rodriguez, Abhay Puri, Shubham Agarwal, Issam H. Laradji, Pau Rodriguez, Sai Rajeswar, David
+Vazquez, Christopher Pal, and Marco Pedersoli. StarVector: Generating Scalable Vector Graphics Code from
+Images and Text. arXiv preprint arXiv:2312.11556, 2023.
+12
+
+
+[46] Siqi Chen, Xinyu Dong, Haolei Xu, Xingyu Wu, Fei Tang, Hang Zhang, Yuchen Yan, Linjuan Wu, Wenqi Zhang,
+Guiyang Hou, Yongliang Shen, Weiming Lu, and Yueting Zhuang. SVGenius: Benchmarking LLMs in SVG
+Understanding, Editing and Generation. arXiv preprint arXiv:2506.03139, 2025.
+[47] Pu Cao, Qingye Kong, Xuedan Yin, Xuekun Zhao, Rupeng Yan, Qing Song, Yao Zhang, and Lu Yang. DrawAI:
+Agentic Benchmark and Workflow for Making Raster Images Editable. arXiv preprint arXiv:2608.00548, 2026.
+[48] Manfred Moitzi. ezdxf: A Python interface to the DXF file format. https://github.com/mozman/ezdxf, 2026.
+Version 1.4.5.
+[49] OpenAI. GPT-6 Astra. https://developers.openai.com/api/docs/models/gpt-6-astra, 2026.
+[50] OpenAI. GPT-6.1 Sol. https://developers.openai.com/api/docs/models/gpt-6.1-sol, 2026.
+[51] OpenAI. GPT-5.6 Sol. https://developers.openai.com/api/docs/models/gpt-5.6-sol, 2026.
+[52] DeepSeek. DeepSeek-V4.1-Flash. https://api-docs.deepseek.com/quick_start/pricing, 2026. Version 1017.
+[53] Qwen Team. Qwen3.8-Max: A new bar for coding and cowork. https://qwen.ai/blog?id=qwen3.8, 2026.
+[54] Z.ai. GLM-5.3-Flash. https://docs.z.ai/guides/vlm/glm-5.3-flash, 2026.
+[55] Qwen Team. Qwen3.5: Towards native multimodal agents. https://qwen.ai/blog?id=qwen3.5, 2026.
+[56] Sizhong Qin, Yi Gu, Yao Jiang, Ao Cai, Changjian Zhou, Shaoxuan Shuai, Jiachang Wang, Tianhao Shen,
+Yueqiang Li, Xinhao Li, Li Zeng, Yueshi Chen, Dachen Gao, Genrong Xu, Wenjie Liao, and Xinzheng Lu.
+StructureClaw: Traceable LLM agents and an executable benchmark for structural engineering workflows. arXiv
+preprint arXiv:2607.14896, 2026.
+13
+
+
+Appendix
+The main text argues three things: that CivilCADBench measures drawing work against the designers’ own
+files, that its scorer can be trusted, and that frontier models fail on what printing discards. This appendix
+follows the same order. Section A shows how the benchmark is built and checked, Section B describes the
+scorer and the faults that tested it, Section C opens up the columns of Table 3, and Section D reports the
+controls that test the causes proposed in Section 5. Section E closes with examples of what a model receives
+and produces, which the earlier sections refer to. Each section begins by saying which part of the main text it
+supports.
+A
+The benchmark in detail
+This section expands Section 3.2. We first place CivilCADBench among related benchmarks and then describe
+how its pages and items were produced and checked; examples of the resulting tasks follow in Section E.
+A.1
+Related benchmarks
+Table 1 compares CivilCADBench with the closest benchmarks; here we describe what each of them asks of a
+model, so that the columns of the table read as differences between tasks. Most existing work evaluates how
+well a model reads drawings. MechVQA covers ten task types on mechanical drawings and trains a domain
+model on them [20], and DrawingVQA writes questions with practitioners on construction drawings and
+reports a large gap to professionals [15]. AECV-Bench counts and reads elements on architectural plans [16],
+MMArch and ArchSIBench test architectural evidence and spatial reasoning [30, 31], and MechReason asks
+multi-image, multi-hop questions on mechanical engineering material [29]. LED-BENCH, concurrent with
+this work, scores large-format sheets from three disciplines with an LLM jury [17], and AEC-Bench evaluates
+coding agents across intra-sheet, drawing and project scopes [18]. DocScope comes from the long-document
+literature and grades the evidence behind each answer [36], a practice that our understanding tiers follow.
+A second group asks models to write CAD. Recent benchmarks evaluate programmatic CAD [10, 11], parametric
+authoring from engineering drawings [12], the engineering validity of generated designs [23] and long-horizon
+use of CAD software [24]. EngiWorld evaluates agents across 26 professional engineering applications and
+checks the artifacts they deliver with programmatic verifiers [25], and DrawAI makes general raster images
+editable with an agentic workflow and judges them with a VLM [47]. These works share our protocol of
+scoring a produced artifact, but most of them target 3D parts or general images and not layered civil drawing
+sets.
+Work in the civil domain is narrower. TriView2CAD reads fifteen parameters from three-view drawings
+of prefabricated bridge piers [19], an LLM agent scripts AutoCAD to draw beam sections from a text
+description [1], and StructureClaw evaluates agents on structural analysis workflows through the artifacts
+they produce [56]. Pipelines that reconstruct building information models from the 2D drawings of existing
+bridges and buildings [3–5] document the need for reconstruction in practice, which is the situation that L1
+and L2 mimic.
+A.2
+From CAD files to pages
+Every reconstruction and design page follows one rule: the input and the ground truth come from the same
+source file, and nothing in the input reveals what plotting dropped. Each paper-space layout is flattened into
+paper millimetres on an A3 sheet (420 × 297 mm, origin at the lower left), blocks are bound, text encodings
+are normalised and the title block is removed, which gives the ground-truth DXF of one page. The input is
+a monochrome plot of the same file in which each entity keeps the line weight and line type of the source
+drawing, rasterised at 200 dpi into a PDF without vector or text layers. These attributes are stored on the
+entity, so its layer does not affect the plot, and this is why layer assignment is the part of the file that printing
+discards (Figure 3).
+14
+
+
+Three further choices define the task levels. Size tiers are set by entity count (Figure 2d), L2 sets are formed
+from each project’s drawing numbers so that the pages of a set belong together, and L3 keeps the tasks whose
+changed values can be traced to the new parameters or to the pages given, with the reference DXF given after
+unreferenced blocks are removed. Together they keep every task answerable in principle from what the model
+receives.
+A.3
+Writing the understanding items
+The understanding items implement the principle of Section 3.2 that a wrong choice should say which binding
+failed. Every wrong option is what one named misbinding would produce and is refuted by the drawing; at
+most two options concern the same attribute, and the stem states the task without naming the trap. For
+multi-sheet parents, the author records, per option, which single page could decide it, and decoy pages are
+same-format sheets of a different instance or competing tables. Each parent comes with probes of two kinds:
+read probes name the object and ask for a value, while bind probes refer to the object only through a property
+printed on another sheet, and probe scorers are typed (a number with its unit, named slots, or endpoint pairs).
+Before an item reaches an expert it passes two checks. A compiler rejects items whose stem contains a value
+from a correct option and probes whose gold value appears in a parent option, and correct letters are shuffled
+after authoring so that each letter carries about one sixth of the correct options. A second LLM agent that
+had not written the item then reviews it against the drawing, and only items that pass go on to the experts.
+A.4
+Expert review
+Three civil engineering experts with graduate-level training reviewed every item against the drawing. For
+each item they checked that the stem is unambiguous, that every correct option follows from the drawing
+alone, that every wrong option is refuted by it, and that no option depends on codes or assumptions outside
+the drawing. For probes they checked that each one can be understood on its own and does not reveal the
+answer of its parent. The experts cross-checked one another’s reviews, and items on which they disagreed
+were discussed and then revised or removed, so that every item in the benchmark has been judged against the
+drawing by a person and not only by the agents that drafted it.
+B
+Scoring in detail
+This section supplements Section 3.3. We first state the matching rule in full and then describe the faults
+that we used to test the scorer.
+B.1
+Matching and missing outputs
+Text F1 and dimension F1 both use the matching rule of Section 3.3. A text may match a dimension label
+and vice versa, because some source pages store dimensions as exploded lines and text, and dimension F1
+therefore scores the labels, their values and positions, and not the entity type. Shared-value recall and design
+recall compare a page’s text and dimension values as strings, wherever they are placed, because they test the
+values and the layout is already covered by geometry F1. A missing or unreadable output scores 0, and in L2
+missing pages score 0. Where the layer mapping does not cover a page, its score is the weighted mean of the
+remaining components.
+B.2
+Injected faults
+To show that the scorer penalises what matters and ignores what does not (Figure 3e), we injected faults into
+the ground truths and scored them against the originals. Two faults change only layers: moving all entities to
+one layer, and swapping the outline and reinforcement layers. Three delete 10% of the lines, of the texts or
+of the dimensions, and two change one digit in 10% of the texts or of the dimension values, so that content
+is lost or corrupted. One jitters 10% of the lines by 3 mm, and one shifts the whole page by 3 mm, which
+changes no content and tests the registration. Every content fault lowered the score, the page shift was largely
+15
+
+
+Table 5: Understanding accuracy by binding type and for probes. Single-Sheet items and parents are
+multi-select questions with six options scored by exact match (chance 1.8%); probes are short-answer questions.
+Single-Sheet columns split the 1,800 items by binding type. †: each page is followed by its 2×2 tiles, the input reported
+in the main text.
+Single-Sheet
+Few-Sheet
+Full-Set
+Model
+All
+Table Instance Cross-view Datum View Scope Parent Probe Parent Probe
+GPT-6 Astra [49]
+93.3
+95.7
+94.2
+92.5
+94.5
+87.8
+87.0
+95.3
+93.8
+94.5
+95.6
+GPT-6.1 Sol [50]
+91.5
+98.4
+91.9
+89.7
+91.3
+85.7
+85.9
+92.2
+93.2
+89.7
+94.1
+GPT-5.6 Sol [51]
+72.2
+87.2
+71.7
+67.4
+71.9
+76.9
+62.8
+75.5
+83.0
+69.4
+85.4
+DeepSeek-V4.1-Flash† [52] 60.4
+63.5
+63.1
+57.6
+58.4
+50.6
+53.4
+63.8
+81.7
+58.7
+80.6
+DeepSeek-V4.1-Flash [52]
+50.8
+58.9
+51.3
+48.9
+50.7
+44.6
+43.8
+52.1
+60.8
+43.1
+62.3
+Qwen3.8-27B [53]
+58.2
+75.4
+60.2
+51.9
+48.1
+57.1
+52.1
+61.4
+82.4
+53.6
+75.7
+GLM-5.3-Flash [54]
+57.4
+61.9
+58.7
+55.4
+56.2
+48.0
+55.4
+60.2
+78.4
+52.8
+77.9
+Qwen3.5-9B [55]
+34.3
+55.6
+34.2
+31.5
+23.8
+24.2
+34.0
+43.1
+67.1
+8.2
+16.0
+absorbed (98.6), and the two layer-only faults cost the most (81.0 and 86.7) although they leave every printed
+pixel unchanged.
+C
+Full results
+Table 3 condenses seven models, three tracks and several scales of difficulty into a few columns. This section
+opens up the three columns that need more detail: understanding by binding type and by probe, the structure
+of the design errors, and the effort that the runs take.
+C.1
+Understanding by binding type and probe
+Table 5 splits the Single-Sheet accuracy by binding type and adds the probe accuracy of the two multi-sheet
+tiers. Three patterns stand out. First, table lookups are the easiest type for every one of the seven models,
+while types that tie a number to a drawing convention are harder: for the GPT-6 models, view and scope items
+are the lowest at 85.7 to 87.8%, and datum items drop to 48.1% for Qwen3.8-27B and 23.8% for Qwen3.5-9B.
+Second, resolution matters for models with a small image budget: tiling each page lifts DeepSeek-V4.1-Flash
+from 50.8 to 60.4% on Single-Sheet items and from 43.1 to 58.7% on Full-Set parents, which is why the main
+text reports the tiled input. Third, probes are answered more accurately than the parents they decide, except
+for GPT-6 Astra on Few-Sheet, so a model that reads each fact often still fails to assemble all the facts of a
+parent; Qwen3.5-9B marks the other extreme, with only 8.2% of Full-Set parents and 16.0% of their probes
+answered correctly, which shows that it already fails to find and read the single facts.
+C.2
+The structure of the design errors
+The L3 results of Table 3 mix two things: how many values a model changes, and how many it changes
+correctly. The stale rate, the share of values that should change but stay at their reference value, separates
+them; it is 0.18 for GPT-6 Astra, 0.19 for GPT-6.1 Sol and 0.34 for GPT-5.6 Sol. Together with the design
+recall of 48, 49 and 40%, it splits the values that should change into three shares: GPT-6 Astra leaves 18% at
+the reference, writes 48% correctly and gets or leaves out the remaining 34%, GPT-6.1 Sol does the same with
+19, 49 and 32%, and GPT-5.6 Sol with 34, 40 and 26%. GPT-5.6 Sol is thus the more conservative model,
+whereas the GPT-6 models change more values and are wrong about a third of them. The page scores follow
+from this: the mean is 58.1 for GPT-6 Astra, 55.2 for GPT-6.1 Sol and 65.1 for GPT-5.6 Sol, against 64.1 for
+copying the reference page. Task by task, GPT-5.6 Sol stays at the level of the copy because it tends to leave
+the reference page unchanged, which is why the main text reports design recall next to the page score.
+16
+
+
+Table 6: Effort per reconstruction or design run. Mean per run with the median in parentheses; an L2 run
+rebuilds one set. Steps are the agent’s tool calls. Output tokens (Out, thousands) include reasoning tokens. Input
+tokens (In, millions) count the full context sent with every request, most of it read from cache.
+L1: rebuild a page
+L2: rebuild a set
+L3: design a page
+Model
+Steps
+Out (k)
+In (M)
+Steps
+Out (k)
+In (M)
+Steps
+Out (k)
+In (M)
+GPT-6 Astra [49]
+22 (20.5)
+22.1 (21.6)
+1.27
+42 (41.5)
+37.4 (35.9)
+2.48
+18 (19)
+16.8 (15.3)
+1.37
+GPT-6.1 Sol [50]
+31 (29)
+30.3 (29.8)
+2.14
+52 (53.5)
+51.8 (48.5)
+3.72
+24 (24)
+22.6 (21.3)
+1.91
+GPT-5.6 Sol [51]
+21 (19)
+20.6 (20.1)
+1.00
+25 (24.5)
+24.7 (24.7)
+1.43
+27 (28)
+23.8 (22.8)
+2.02
+DeepSeek-V4.1-Flash [52]
+256 (259)
+238.3 (231.4)
+21.5
+559 (558.5) 546.6 (518.9)
+50.9
+154 (136) 207.4 (191.6)
+12.8
+Qwen3.8-27B [53]
+432 (416)
+398.6 (389.5)
+35.4
+734 (712)
+842.8 (832.1)
+83.2
+51 (51)
+136.5 (150.6)
+7.44
+GLM-5.3-Flash [54]
+224 (219.5) 263.5 (268.8)
+18.3
+561 (577.5) 922.8 (975.8)
+47.9
+123 (121) 222.9 (240.0)
+10.2
+C.3
+Effort per run
+Effort is a possible confound, since a model might score higher simply because it works longer. Table 6 reports
+the steps, output tokens and input tokens of a run, and two observations argue against this explanation.
+GPT-5.6 Sol spends about as much on an L1 page as GPT-6 Astra (21 against 22 steps, 20.6k against 22.1k
+output tokens) yet scores 31 points lower, and the three open models in the table take an order of magnitude
+more steps per page (224 to 432 against 21 to 31 for the GPT models) and still trail. A set run takes only 1.2
+to 2.5 times the steps of a page run (42 against 22 for GPT-6 Astra), which is the observation behind the
+effort claim of Section 5. Qwen3.8-27B also takes the fewest steps on L3 relative to L1 (51 against 432), and
+its design recall is only 6%.
+D
+Controls and further analysis
+The analysis of Section 5 makes claims about causes. This section tests two alternatives that a reader may
+raise: that the agent loop is the bottleneck, and that a model cannot read what it has produced.
+D.1
+Does the agent loop explain the layer gap?
+Two controls test whether the agent’s own loop drives the L1 page score: removing the preview tool, and
+adding a script that checks the agent’s file. For the three GPT models, neither changes the score significantly
+on the 8 control pages: removing the preview tool changes it by −1.8 points (95% interval [−6.6, 3.3]) and
+adding the script by +2.6 ([−0.4, 6.8]). The control pages were fixed in advance by rule, with at most one
+page per drawing number. In the open-loop condition the preview tool was removed, and the task statement
+forbade rendering the output or comparing it with the input.
+The verifier script holds no reference data. It lists file errors, entities on non-target layers or with the wrong
+line type, linear dimensions whose displayed value disagrees with their drawn length at the page’s common
+scale, entities outside the sheet, and duplicated segments. Its effect is −0.1 for GPT-6 Astra, +0.6 for GPT-6.1
+Sol and +7.5 for GPT-5.6 Sol. Only the weakest model benefits, which suggests that its errors are of the
+kind a checker can catch, whereas the errors of the two stronger models are not, and that the layer gap of
+Section 5 is not a matter of missing feedback.
+D.2
+Reading from a reconstruction
+The main text tests reconstruction and understanding separately, so a model could pass one and fail the other
+for unrelated reasons. We ask the link directly: can a model answer a question from the file it produced
+instead of from the printed page? The 122 items are all the understanding items that lie on one of the 92
+reconstruction pages that carry such items. The three GPT models answered each item in four conditions
+inside the same container: from the input raster (A), from their own DXF only (B), from the source DXF
+only (C), and from the question and options alone (F); Table 7 gives the accuracy in all four.
+For the GPT-6 models the model’s own DXF is as informative as the print: accuracy differs by 2.5 and 0.9
+17
+
+
+Table 7: Paired accuracy (%) on 122 understanding items. A: input raster. B: own DXF. C: source DXF. F: no
+drawing.
+Model
+A
+B
+C
+F
+GPT-6 Astra [49]
+95.9
+93.4
+96.7
+11.5
+GPT-6.1 Sol [50]
+93.4
+94.3
+95.9
+12.3
+GPT-5.6 Sol [51]
+87.7
+78.7
+86.9
+12.3
+points between A and B, and about five items per model disagree. For GPT-5.6 Sol it is not, since accuracy
+falls from 87.7 to 78.7%, with 18 items right only from the pixels and 7 only from its DXF (exact McNemar
+test p=.043, Holm-corrected over the three models .13), a difference that is suggestive but not significant after
+correction. Condition C shows that the information is in the source file, because accuracy from the source
+DXF equals or exceeds that from the print for the GPT-6 models. Condition F, without any drawing, stays
+at 11.5 to 12.3%, far above chance (1.8%) but far below A, so the items do need the drawing. Taken together,
+a strong reconstruction keeps what the questions need, and the weaker one loses part of it.
+E
+Examples: what a model receives and produces
+The main text describes the tasks in words, and the previous sections measure and analyse them; this last
+section shows them. We start with the understanding items, then turn to the reconstruction and design tasks,
+follow one reconstruction run from input to score, and end with three case studies that connect the aggregate
+results of Section C to single outputs.
+E.1
+Understanding items
+Figure 7 shows one Single-Sheet item for each binding type as the model receives it: a full page and a
+multi-select question with six options. The six types are the binding points of Section 3.2, and each wrong
+option corresponds to one misbinding of its type. Figure 8 shows a multi-sheet parent under both access
+conditions, together with its probes. Its correct option is the sum of three values that the read probes ask for,
+one per evidence page, and the decoy pages carry quantity tables of the same form whose totals the question
+excludes, so the probes show whether a wrong answer comes from misreading a value or from picking up a
+decoy.
+E.2
+Reconstruction and design tasks
+Figure 9 shows the three levels on one set of five approach-slab pages: L1 rebuilds its second page, L2 rebuilds
+the whole set, and L3 produces its third page from the second and the new slab width. Inputs are shown as
+the agent receives them and the ground truth with one colour per layer, so the gap between what is printed
+and what is scored is visible.
+E.3
+One reconstruction episode
+Figure 10 follows one L1 run from the input to the score. The agent works in a sandbox: it receives a raster
+page, a task card that fixes paper-millimetre coordinates and nine named layers, and tools, while the source
+file, the ground truth and the scorer stay outside. It writes and runs its own code, plots its DXF in the input’s
+style, compares the plot with the input and submits once. In this run the agent groups the page into six
+named blocks and restores a garbled bar glyph of the input from the unit weight in the bar schedule, which
+shows the reasoning that L1 asks for beyond copying lines. The scorer then matches entities with the source
+file and weights five component F1 scores; here the agent puts a centre line and a slope triangle on the symbol
+layer, where the source has them on its centre-line and dimension layers, a small instance of the layer errors
+discussed in Section 5.
+18
+
+
+Datum. Which of the following are vertical distances from
+the top of the deck pavement to the centre of a side anchor
+of the barrier’s steel cover plate (the anchor on top of the
+barrier excluded)? Units: mm.
+A 230
+B 120 ✓
+C 900
+D 520 ✓
+E 350 ✓
+F 750 ✓
+View. In the side view of the abutment, find the horizontal
+distances from the bearing centreline to the front edge of
+the abutment cap, from the bearing centreline to its rear
+edge, and between the bearing centreline and the cap-beam
+centreline. Which values are among the results?
+A 71 cm ✓
+B 89 cm ✓
+C 50 cm
+D 110 cm
+E 39 cm
+F 80 cm
+Cross-view. Taking the outermost left edge of the deck
+as the transverse origin, positive to the right, which values
+are transverse positions of the bearing centrelines in the
+cross-section at the support? Units: cm.
+A 130
+B 155 ✓
+C 105 ✓
+D 495 ✓
+E 445 ✓
+F 470
+Instance.
+In sections I–I and II–II, take the horizontal
+distance from the cross mark on the uppermost inclined
+straight segment to the outermost edge of the wave crest
+to its right. Which values does the set of these distances
+contain? Units: mm.
+A 85
+B 42 ✓
+C 39 ✓
+D 83
+E 3
+F 14
+Scope. For the end faces I–I at the two ends of the drain
+pipe, which values are among the cross-sectional areas of the
+inner opening and of the solid pipe wall? Units: mm2.
+A 31500
+B 20000 ✓
+C 3500 ✓
+D 28000 ✓
+E 3100 ✓
+F 23100
+Table. Which numbered bars have a detail that is a stirrup
+with several right-angle bends and whose lowest horizontal
+segment is dimensioned longer than 90 cm?
+A N6
+B N4
+C N7
+D N5a ✓
+E N4a ✓
+F N5
+Figure 7: Examples of Single-Sheet items, one per binding type. The model receives the full page and a
+multi-select question with six options; ✓marks the correct options.
+19
+
+
+Parent question. What is the total steel weight, welds included, of the type A, B and C segments of the stiffening
+girder over the whole bridge, excluding the longitudinal connections between segments and the wind-bearing stiffeners?
+Units: kg.
+A 13 511 864.31
+B 13 865 116.48
+C 14 107 950.13 ✓
+D 14 034 551.85
+E 13 899 458.41
+F 13 809 907.22
+(a) Few-Sheet: the three evidence pages and two decoys, given in one turn in this order.
+decoy: longitudinal connections
+evidence: type A segment
+evidence: type C segment
+decoy: wind-bearing stiffeners
+evidence: type B segment
+(b) Full-Set: the same question over the whole unit of 27 pages, which the agent opens with view_page.
+(c) Probes of this parent, asked under the same access condition.
+Role
+Probe
+Gold
+Read
+Type A segment sheet, quantity table: what is the last row, the total over all segments of the bridge?
+242 833.65 kg
+Read
+Type B segment sheet, quantity table: what is the last row, the total over all segments of the bridge?
+13 269 030.66 kg
+Read
+Type C segment sheet, quantity table: what is the last row, the total over all segments of the bridge?
+596 085.82 kg
+Bind
+For the segment type whose welds weigh 4404.58 kg per segment, how many segments does the bridge have?
+2
+Figure 8: An example of a multi-sheet item in Few-Sheet and Full-Set. The correct option is the sum of the
+three values that the read probes ask for, one per evidence page; each decoy carries a quantity table of the same form
+whose total the question excludes.
+20
+
+
+(a) L1: one printed page in, one editable CAD file out. Task statement: write output.dxf that restores everything on the page
+as an editable CAD file, in paper millimetres from the lower-left corner, with every entity on one of nine named layers;
+dimensions are DIMENSION entities showing the values in the drawing, text is TEXT or MTEXT, hatches are HATCH, hidden and centre
+lines use their line types, and circles and arcs are true CIRCLE and ARC.
+input: input.pdf, one raster page
+ground truth: the designers’ file, one colour per layer
+outline
+reinforcement
+hidden lines
+centre lines
+hatch
+dimensions
+text
+symbols
+tables
+(b) L2: the five pages of the set in, one file per page out. Task statement: as in L1 for every page; this is one set, so keep the
+layers, text styles and dimension styles the same in every file, and give the same member the same dimensions and bar numbers
+on every page.
+general arrangement
+page_01.dxf
+reinforcement, page 1 of 4
+page_02.dxf
+reinforcement, page 2 of 4
+page_03.dxf
+reinforcement, page 3 of 4
+page_04.dxf
+reinforcement, page 4 of 4
+page_05.dxf
+(c) L3: the reference page as a CAD file, other pages of the set as rasters and the new parameters in; the withheld page out.
+Task statement: draw page 2 of 4 of the approach slab reinforcement. The slab on this page is 350 cm wide (325 cm on the
+reference page), and there are six slabs of this type; its length, thickness, skew angle, bar diameters and spacing rules are those of
+the reference page. Recompute the bar counts and layout, the length of each numbered bar and the values of the bar schedule
+and the material table, and update the dimensions in the drawing.
+reference page: ref/sibling.dxf, 325 cm
+other pages: ref/context.pdf
+withheld page (ground truth), 350 cm
+Figure 9: Examples of reconstruction and design tasks (L1 to L3) on one set. The approach-slab set of five
+pages carries a task at each level: (a) L1 rebuilds its second page, (b) L2 rebuilds the whole set and (c) L3 produces
+its third page from the second and the new slab width. Inputs are shown as the agent receives them, and CAD files
+are plotted with one colour per layer.
+21
+
+
+(a) What the agent gets
+(b) One episode
+(c) Scoring
+source DWG · ground truth · scorer
+kept outside the sandbox
+input.pdf  200 dpi raster, no vectors
+TASK.md  9 named layers
+outline
+rebar
+hidden
+centre
+hatch
+dims
+text
+symbols
+tables
+1 unit = 1 paper mm; live DIMENSIONs
+tools  Python, ezdxf,
+render_preview.py
+agent: a model in a loop of shell commands
+GPT-6 Astra · high reasoning
+sandbox /work
+sandboxed container
+read input.pdf
+plot its DXF
+compare
+output.dxf
+write
+code
+fix and re-plot
+editable structure
+blocks
+6
+TEXT
+166
+LINE
+43
+DIM
+26
+polyline
+21
+CIRCLE
+3
+a garbled bar glyph, restored
+input
+output
+inferred from the unit weight 4.83 kg/m in
+the bar schedule (its NOTES.md)
+submit once: output.dxf
+match entities to the source
+points within 1 mm, text within 6 mm
+source layers
+agent layers
+rebar  
+centre  
+dims  
+symbols
+weighted component F1
+geometry
+×.25
+100
+layer-aware
+×.30
+62
+on allowed layers
+×.10
+100
+text
+×.20
+93
+dimensions
+×.15
+100
+page score
+87.2
+the ground truth goes to the scorer
+commands
+outputs, images
+Figure 10: An example of an L1 episode: input, agent loop and scoring. (a) The agent receives one raster
+page, a task card that fixes paper-millimetre coordinates and nine named layers, and tools; the source file, the ground
+truth and the scorer stay outside the sandbox. (b) It writes and runs its own code, plots its DXF in the input’s style
+and compares the plot with the input (grey: in both; blue: input only; orange: output only), then submits once. Its
+file groups the page into six named blocks, and it restores a garbled bar glyph of the input from the unit weight in the
+bar schedule. (c) The scorer matches entities with the source file and weights five component F1 scores; here the agent
+puts a centre line and a slope triangle on the symbol layer, where the source has them on its centre-line and dimension
+layers. L2 runs the same loop over a whole set, and L3 starts from a reference page and new parameters.
+E.4
+Case studies
+Figure 11 follows three results of Table 3 down to single items. Panel (a) shows the set penalty of Section 4.1:
+the abutment page that GPT-6 Astra rebuilds with a score of 98.2 when alone scores 76.7 as page 2 of a
+13-page set, because it keeps 26 of the 69 dimensions as dimension entities and redraws the rest as loose lines
+with truncated or missing labels. Panel (b) shows how far the outputs on one page spread, from a page that
+matches the designer’s file to one that keeps the section outline and loses most of the reinforcement and its
+labels. Panel (c) follows a Full-Set question in which GPT-6 Astra and GPT-6.1 Sol open all four evidence
+pages and answer every probe correctly, including the one on the seam group, and yet count that group twice,
+a failure of combining and not of reading.
+22
+
+
+(a) One page, alone and within its set. GPT-6 Astra rebuilds an abutment page alone and as page 2 of a 13-page set.
+dimension entities; all else in grey.
+designer’s file: 69 dimension entities
+alone: score 98.2, 69 dimension entities
+geometry 99.6, text 98.7, dimension 100
+within the set: score 76.7, 26 dimension
+entities
+geometry 97.5, text 70.2, dimension 36.0
+(b) One page, four models. Single-page reconstruction of a box-girder section with its reinforcement.
+designer’s file
+page score
+geometry F1
+text F1
+dimension F1
+GPT-6 Astra
+97.7
+97.9
+99.1
+93.8
+DeepSeek-V4.1-Flash
+81.2
+84.0
+65.1
+85.5
+GLM-5.3-Flash
+72.2
+70.2
+47.9
+89.5
+GPT-5.6 Sol
+46.4
+46.7
+22.5
+42.0
+(c) A count across a sheet seam. Parent question: The central reservation of a road in an interchange area is planted with
+alternating groups of purple-leaf plum and yellow trumpet trees, over alternating segments of golden privet and ruellia ground
+cover. From the west end of the reservation to the east end, how many trees stand on the golden-privet segments?
+A 24 ✓
+B 28
+C 16
+D 12
+E 66
+F 42
+Evidence: the reservation runs across two tree plans (pages 17 and 20 of the 38-page unit) and two ground-cover plans (pages 32
+and 35). The plum groups, four trees each, stand on the golden-privet segments. Page 17 labels three groups; page 20 draws four,
+the first of which is the last group of page 17 drawn again without a label. The count is (3 + 4 −1) × 4 = 24. Option B counts
+the group at the seam twice, (3 + 4) × 4 = 28, and option C counts the groups of page 20 only. One probe asks which group is
+drawn on both plans.
+Few-Sheet
+Full-Set
+Model
+Answer
+Probes right
+Answer
+Probes right
+Pages opened
+Evidence pages opened
+GPT-6 Astra
+A (24) ✓
+6 of 6
+B (28)
+6 of 6
+18
+4 of 4
+GPT-6.1 Sol
+A (24) ✓
+6 of 6
+B (28)
+6 of 6
+20
+4 of 4
+GPT-5.6 Sol
+A (24) ✓
+6 of 6
+C (16)
+5 of 6
+20
+3 of 4
+DeepSeek-V4.1-Flash
+A (24) ✓
+6 of 6
+D (12)
+4 of 6
+20
+4 of 4
+Qwen3.8-27B
+C (16)
+6 of 6
+B (28)
+4 of 6
+17
+1 of 4
+GLM-5.3-Flash
+B (28)
+6 of 6
+B (28)
+4 of 6
+18
+2 of 4
+Qwen3.5-9B
+B (28)
+1 of 6
+E (66)
+0 of 6
+10
+0 of 4
+Figure 11: Case studies of reconstruction (a, b) and understanding (c). (a) Within the set, the agent keeps 26
+of the 69 dimensions as dimension entities and redraws the rest as loose lines whose labels are truncated or missing:
+the dimension score falls from 100 to 36.0 and the stray text lowers the text score. (b) The outputs range from a page
+that matches the designer’s file to one that keeps the section outline and loses most of the reinforcement and its labels.
+(c) In Full-Set, GPT-6 Astra and GPT-6.1 Sol open all four evidence pages and answer every probe correctly, including
+the one on the seam group, yet count that group twice.
+23

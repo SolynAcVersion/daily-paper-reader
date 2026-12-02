@@ -1,0 +1,1105 @@
+Sizing Up Vision-Language Models: Metric Size Estimation and
+Comparison on Real-World Product Images
+Richardo Serban1
+a, Moritz Alker1
+b, Andreas St¨ockl1
+c, R¨udiger Brecht2
+d, Michael
+Weberberger2 and David C. Schedl1
+e
+1Digital Media Lab, University of Applied Sciences Upper Austria, Hagenberg, Austria
+2Impact Lab, Premedia GmbH, Wels, Austria
+{andreas.stoeckl, david.schedl}@fh-hagenberg.at, richardo.serban@gmail.com, moritz.alker@outlook.de,
+ruediger.brecht@premedia.at, michael.weberberger@mundm-consulting.at
+Keywords:
+Vision-Language Models, Size Estimation, Spatial Reasoning, Prompting, Amazon Berkeley Objects,
+Benchmark.
+Abstract:
+Estimating real-world object dimensions from a single image is a long-standing computer vision challenge
+with practical relevance to e-commerce, interior design, and product visualization. Vision-language models
+(VLMs) are increasingly used for such perception tasks, yet whether they can recover metric size accurately,
+rather than merely plausibly, remains open. We investigate this using a curated, manually verified 4,725-
+item subset of the Amazon Berkeley Objects (ABO) dataset, benchmarking four VLMs on direct three-axis
+size estimation with native reasoning disabled where the provider’s API permits it. All four models clearly
+outperform a category-median baseline that knows only the product type (8–19 cm vs. 26 cm mean absolute
+error on the longest side), so their estimates are not merely category priors. Comparing a product-cutout-only
+condition against one adding scene context, we find scene context consistently improves accuracy, reducing
+MAE and MARE in every case, with the largest gains for product types whose scale is ambiguous from the
+cutout alone. A separate sweep of elaborate prompting strategies yielded no benefit beyond run-to-run noise.
+Scene context, not prompt engineering, is the more reliable lever for grounding VLM size estimates in visual
+evidence.
+1
+INTRODUCTION
+Knowing the real-world size of an object from a sin-
+gle image is a fundamental visual skill that humans
+exercise almost effortlessly, yet it remains difficult to
+automate. Augmented reality systems must place vir-
+tual content at a plausible scale, robots must judge
+whether an object fits through a gap, and automated
+content pipelines must decide whether a generated or
+composited object looks physically correct next to its
+surroundings. Vision-language models (VLMs) are
+increasingly used as general-purpose perception mod-
+ules in such pipelines, prized for their semantic under-
+standing and instruction following. Their capacity for
+metric, quantitative perception, however, is far less
+a
+https://orcid.org/0009-0005-5284-842X
+b
+https://orcid.org/0009-0005-5982-9459
+c
+https://orcid.org/0000-0003-1646-0514
+d
+https://orcid.org/0000-0003-4040-3122
+e
+https://orcid.org/0000-0002-7621-3526
+well established: a model may correctly recognize “a
+dining chair“ while being off by tens of centimeters
+on its height, an error that is invisible to captioning or
+VQA metrics but critical for any use that depends on
+physical plausibility.
+Two questions motivate this work.
+First, how
+accurately can current, off-the-shelf VLMs estimate
+the real-world size of everyday objects from a single
+product image, without task-specific fine-tuning or
+auxiliary depth input? Second, does additional visual
+context – a milieu image showing the object in a real
+scene alongside the plain product cutout – measur-
+ably improve the estimates, or do they depend mainly
+on category-level priors regardless of context? The
+second question has practical weight: milieu imagery
+is not always available at inference time, so if scene
+context provides no reliable benefit, a cutout-only
+pipeline is preferable on cost and simplicity grounds.
+We study these questions on a benchmark de-
+rived from the Amazon Berkeley Objects (ABO)
+dataset (Collins et al., 2022), which provides catalog
+arXiv:2611.39015v1  [cs.CV]  28 Nov 2026
+
+
+product images together with physical dimensions.
+Models estimate the object’s width, length, and height
+in centimeters; we evaluate the predicted longest side
+(and the volume) against the catalog extents, a reduc-
+tion that is invariant to axis-naming conventions. Our
+contributions are:
+• a curated, relabeled evaluation set of 4,725 ABO
+products with verified size annotations, released
+as a replication kit (download script and index);
+• a controlled comparison of direct 3D size estima-
+tion with and without milieu scene context across
+four commercial VLMs, with native reasoning
+disabled wherever the provider’s API permits it;
+• an analysis of the error characteristics across mod-
+els and object categories, including an image-
+free category-median baseline and a per-category
+breakdown of the scene-context effect.
+2
+RELATED WORK
+Despite their semantic competence, VLMs perform
+close to chance on elementary spatial relations (Ka-
+math et al., 2023; Liu et al., 2023), struggle with
+core perceptual tasks such as relative depth ordering
+(Fu et al., 2024), and fail systematically on synthetic
+depth and height probes (Azad et al., 2025).
+Pre-
+LLM work already targeted size commonsense ex-
+plicitly (Bagherinezhad et al., 2016; Liu et al., 2022).
+A second line of work improves spatial capabilities
+with 3D-grounded training data and depth input: Spa-
+tialVLM (Chen et al., 2024), SpatialRGPT (Cheng
+et al., 2024), SpatialBot (Cai et al., 2025), MM-
+Spatial (Daxberger et al., 2025), SD-VLM with the
+700K-pair MSMU dataset (Chen et al., 2025), and
+VLM-3R, which adds a metric-scale geometry en-
+coder for monocular video (Fan et al., 2026). VSI-
+Bench (Yang et al., 2025) finds spatial reasoning,
+rather than perception or language, to be the main bot-
+tleneck of current MLLMs, and that chain-of-thought
+or self-consistency do not improve spatial answers;
+SPHERE (Zhang et al., 2025) reaches a similar con-
+clusion for single images.
+Closest to our setting,
+Meivar et al. (2026) use monocular metric size esti-
+mation as a deliberately ill-posed diagnostic and find
+that even the largest open-weight VLMs rely primar-
+ily on the identity of the target object and make little
+use of scene geometry. Liao et al. (2024) show on
+Q-Spatial Bench that prompting models to reason via
+visible reference objects improves metric estimates
+without fine-tuning, and Alker et al. (2025) measure
+hailstones from crowdsourced images with a two-
+stage reference-object prompt. Classical single-image
+metrology instead relies on scene priors (Hoiem et al.,
+2008), learned metric depth (Bhat et al., 2023; Yang
+et al., 2024), or monocular 3D detection (Brazil et al.,
+2023), all of which need scene context or calibration
+cues that product photography on a white background
+does not offer. Unlike these approaches, we evalu-
+ate frozen, commercial VLMs on single static prod-
+uct images, closer to the constraints of real product
+photography.
+Prompting is the primary lever for eliciting rea-
+soning from frozen models: chain-of-thought (Wei
+et al., 2022), self-consistency (Wang et al., 2023),
+Multimodal-CoT (Zhang et al., 2024), Set-of-Mark
+(Yang et al., 2023), and few-shot in-context learning
+(Alayrac et al., 2022); see Sahoo et al. (2024) and Wu
+et al. (2024) for surveys. Most of these studies evalu-
+ate prompting either on models without a distinct rea-
+soning mode or with native reasoning left at its de-
+fault, so the interaction between prompt structure and
+a model’s internal reasoning is rarely isolated. We ad-
+dress this gap by disabling native reasoning wherever
+the API permits it, and we discuss in Section 5.1 why
+we did not adopt elaborate reference-object prompt
+variants. On the data side, ShapeNet (Chang et al.,
+2015) and Objaverse (Deitke et al., 2023) provide 3D
+assets largely without metric scale, Pix3D (Sun et al.,
+2018) aligns real furniture images with 3D shapes,
+and ABO (Collins et al., 2022) is unique in com-
+bining ∼148k real product listings, with catalog and
+in-context images, with physical dimensions, which
+makes it a natural testbed for the setting we adopt.
+3
+METHODOLOGY
+We formulate size estimation as a three-dimensional
+regression task: given a target image of a product
+on a white background, optionally accompanied by
+a milieu image showing that product in a real scene,
+a model estimates the real-world width, length, and
+height of the object in centimeters. The sole exper-
+imental factor in our main sweep is the presence or
+absence of the milieu image (Section 3.3); an earlier,
+more elaborate sweep over prompt components is re-
+ported as a negative result in Section 5.1.
+3.1
+Dataset Adjustments and Relabeling
+ABO (Collins et al., 2022) provides catalog meta-
+data including physical dimensions, but the raw an-
+notations are not directly usable as ground truth: the
+three extents are frequently mislabeled with respect
+to the true width/length/height axes of the assembled
+product. We sidestep this at evaluation time with two
+
+
+permutation-invariant reductions of the three dimen-
+sions, the longest side (maximum of the three pre-
+dicted values vs. maximum of the three annotated ex-
+tents) and the volume (product vs. product).
+Both
+are invariant to axis-labeling conventions by construc-
+tion, while still requiring the model to reason about
+the full 3D extent. In addition, we applied the follow-
+ing filtering and relabeling.
+Filtering and Manual Verification.
+Dimension en-
+tries in ABO stem from heterogeneous catalog fields
+with mixed units and free-text formats. We retained
+only listings with correctly specified, structured di-
+mensions and removed listings whose values were on
+the wrong axis or only in free text, multi-item bun-
+dles whose dimensions refer to the packaging, prod-
+ucts with variant-dependent or adjustable sizes (e.g.
+height-adjustable chairs, extendable tables), and en-
+tries with physically implausible values. The remain-
+ing pool of several thousand candidates was then re-
+viewed manually in three passes, verifying for each
+listing that the target and milieu image depict the
+same physical product and that the listed dimensions,
+converted to centimeters where necessary, are consis-
+tent with the depicted object.
+Resulting Evaluation Set.
+The final evaluation set
+contains 4,725 products, i.e. 3.2% of the 147,702
+listings in ABO; the large majority is excluded by
+the first rule alone, because they lack structured di-
+mension fields, a white-background target image, or
+a paired milieu image.
+Each product has a target
+image on a neutral background and a milieu image
+showing it in an ambient setting (Figure 1), and ver-
+ified dimensions in centimeters.
+As product cate-
+gory we keep ABO’s product type field: the items
+span 113 types with a highly unbalanced distribu-
+tion, in which CHAIR (815 items, 17.2%) and SOFA
+(558, 11.8%) alone make up 29% of the set, fol-
+lowed by HOME FURNITURE AND DECOR, TABLE, and
+LAMP, while 18 types occur only once. The types dif-
+fer widely in size and homogeneity (e.g. sofas 192.2
+± 37.6 cm longest side, lamps 76.9 ± 50.0 cm). A
+Python script and index to reconstruct this exact eval-
+uation set from ABO are available on Zenodo (Serban
+et al., 2026).
+3.2
+Models
+We evaluate MiniMax M3, Gemini 3.8 Flash, Grok-
+4.6, and GPT-5.6 Terra through the OpenRouter API,
+which lets one harness sweep multiple providers un-
+der a shared request format and reasoning-control
+(a) Target image.
+(b) Milieu image.
+Figure 1: Example product image pair: white-background
+target (a) and milieu context (b).
+mechanism.
+Kimi K3, Claude Fable 5 and GLM-
+5V-Turbo were excluded from the full sweep for cost
+reasons:
+the four active models already consume
+about 196 million tokens (Table 3), dominated by the
+image-heavy scene-context condition, and we prior-
+itized covering both conditions on every model over
+covering more models in one condition. All requests
+use a temperature of 0.0.
+3.3
+Prompt Construction
+Reasoning Control.
+For every request we disable
+the model’s native reasoning (“thinking“) mode via
+OpenRouter’s unified reasoning field.
+Two end-
+points cannot be fully disabled this way:
+Gem-
+ini 3.8 Flash rejects the field with a “mandatory-
+reasoning error“ and was set to the provider’s minimal
+effort tier, and Grok-4.6 was set to its low tier. Min-
+iMax M3 and GPT-5.6 Terra accept the full disable,
+which Section 4.3 verifies from the usage data.
+Prompt Structure.
+Since native reasoning is dis-
+abled, we keep the prompt deliberately simple and
+fixed and vary only one factor: whether the model
+receives the milieu image in addition to the product
+cutout (Figure 2).
+The model is told it is an im-
+age annotator estimating real-world object sizes and
+must return exactly three values in centimeters (width,
+length, height) as JSON; no reference-object guidance
+or intermediate reasoning steps are included, reflect-
+ing the finding in Section 5.1 that such components
+produced no measurable benefit. In the scene-context
+condition, a target-object rule instructs the model to
+estimate only the object matching the cutout. We can-
+not verify from the three-number output that this rule
+was always followed, but the manual verification en-
+sures that the milieu image contains the target prod-
+uct, and the per-category results (Section 4.2) show
+no systematic degradation for types whose milieu im-
+ages contain many other objects, such as lamps. The
+same prompt is used for all models without model-
+
+
+# ROLE
+You are an image annotator estimating real-world
+object sizes.
+# INPUT
+1.
+A target image (cutout) of a specific object.
+2.
+A milieu image (scene) containing instance(s) of
+that object.
+# OBJECTIVE
+Estimate the real-world size (in centimeters) of the
+object shown in the target image
+# RULES
+1.
+Target Object:
+Estimate size only for objects
+that match the target object.
+Do not estimate
+unrelated objects.
+2.
+Dimensions:
+Report exactly three size values (in
+centimeters) for the object’s main dimensions, in the
+order width, length, height.
+# OUTPUT FORMAT
+Return ONLY valid JSON:
+’’’json { "sizes":
+[ <number in cm> ] } ’’’
+Figure 2: Prompt used in both conditions. The blue lines
+are present only in the scene-context condition; in the no-
+context condition the rule numbering starts at 1.
+specific tuning, since per-model wording would con-
+found model and prompt differences, and even minor
+presentation details can reorder VLM leaderboards
+(Feng et al., 2026). All 4 × 2 × 4,725 = 37,800 re-
+quests returned a parseable three-value JSON answer.
+3.4
+Metrics
+For each item we compute the absolute and signed er-
+ror between estimated and ground-truth longest side,
+and identically for the volume. We report mean ab-
+solute error (MAE), median absolute error, mean ab-
+solute relative error (MARE, per-item absolute error
+divided by ground truth before averaging), its signed
+counterpart MRE, which reveals systematic over- or
+underestimation, Pearson’s r and Spearman’s ρ be-
+tween estimated and true sizes, and the percentage of
+estimates within ±5% and ±10% of ground truth.
+3.5
+Baselines
+To quantify how much accuracy category knowledge
+alone yields, we add two image-free baselines. The
+category-median baseline predicts for each item the
+median ground-truth longest side (and volume) of
+all other items with the same ABO product type
+(leave-one-out). The type is ABO’s product type
+field (113 types among our items, Section 3.1), which
+is part of the replication kit; the 18 singleton types
+fall back to the global median. The baseline is strong
+in that it is computed on the evaluation set itself, but
+it has no access to the image.
+The global-median
+baseline predicts the median of all items. As a sen-
+sitivity check, the category baseline on ABO’s finest
+browse-node leaves combined with product type
+(921 classes, singletons falling back to the type me-
+dian) improves its MAE only from 25.9 to 21.0 cm,
+so the conclusions do not depend on the taxonomy’s
+granularity.
+4
+RESULTS
+Table 1 reports our headline accuracy metrics for all
+four models under both context conditions.
+Gem-
+ini 3.8 Flash is the strongest model overall, achiev-
+ing the lowest MAE in both the no-scene (10.02
+cm) and scene (8.23 cm) conditions, and the high-
+est Pearson correlation with ground truth (up to r =
+0.964). GPT-5.6 Terra is the clear outlier at the op-
+posite end, with an MAE roughly 1.5–1.9× higher
+than any other model (19.24 cm no-scene, 15.82
+cm scene) and the weakest correlation with ground
+truth (r = 0.896–0.928). Adding the milieu image
+as scene context reduces MAE and MARE for ev-
+ery model, with the largest relative gains for Gem-
+ini 3.8 Flash and GPT-5.6 Terra (MAE reductions of
+approximately 18%) and smaller gains for Grok-4.6
+and MiniMax M3 (8–10%). These reductions exceed
+the sampling uncertainty: the bootstrap 95% confi-
+dence intervals of the MAE (1,000 resamples over
+items) are disjoint between the two conditions for ev-
+ery model (e.g. 9.58–10.46 cm vs. 7.86–8.65 cm for
+Gemini 3.8 Flash, 18.67–19.86 cm vs. 15.35–16.33
+cm for GPT-5.6 Terra).
+Two further patterns in Table 1 matter for the in-
+terpretation. First, median AE is consistently far be-
+low MAE (e.g. 4.50 vs. 8.23 cm for Gemini 3.8 Flash
+with scene): the error distribution is heavy-tailed, a
+typical item is within a few centimeters of the true
+size, and a minority of large misses dominates the
+mean.
+Second, MRE is positive for every model-
+condition pair, i.e. all models tend to overestimate;
+the bias shrinks with scene context, most sharply for
+GPT-5.6 Terra (+18.9% to +15.1%), but never van-
+ishes. The volume correlations are substantially lower
+than their longest-side counterparts (Pearson 0.761–
+0.889 vs. 0.896–0.964), showing that compounding
+the per-axis errors exposes a much weaker relation-
+ship than the single-axis reduction suggests. Finally,
+even the best configuration (Gemini 3.8 Flash with
+scene, 74% within ±10%) misses this practically rel-
+
+
+Table 1: Size-estimation longest side accuracy with volume equivalents (defined in Section 3.1) in parentheses (N = 4,725).
+MARE and signed MRE in %; Mean/Median AE in cm (volume: m3). Gemini 3.8F = Flash; GPT-5.6T = Terra. The last row
+is the image-free leave-one-out category-median baseline of Section 3.5.
+Model
+Context
+MARE
+Mean AE
+Median AE
+MRE
+Pearson r
+Spearman ρ
+Within (%)
+≤5%
+≤10%
+Gemini 3.8F
+No Scene
+11.83 (57.93)
+10.02 (0.17)
+5.10 (0.04)
++4.62 (+40.75)
+0.954 (0.838)
+0.960 (0.966)
+45.42 (18.58)
+67.72 (33.21)
+Gemini 3.8F
+Scene
+9.14 (45.03)
+8.23 (0.14)
+4.50 (0.03)
++2.43 (+29.49)
+0.964 (0.889)
+0.977 (0.981)
+50.84 (21.93)
+74.22 (39.20)
+Grok-4.6
+No Scene
+13.16 (61.95)
+11.33 (0.18)
+6.98 (0.04)
++6.19 (+43.45)
+0.952 (0.761)
+0.962 (0.969)
+37.06 (15.09)
+59.77 (28.55)
+Grok-4.6
+Scene
+11.92 (57.91)
+10.43 (0.16)
+6.25 (0.04)
++5.61 (+40.80)
+0.960 (0.878)
+0.969 (0.974)
+38.86 (16.21)
+63.24 (30.62)
+MiniMax M3
+No Scene
+13.72 (72.87)
+12.05 (0.18)
+6.81 (0.05)
++5.28 (+50.66)
+0.950 (0.777)
+0.951 (0.957)
+37.54 (14.05)
+59.22 (26.73)
+MiniMax M3
+Scene
+12.65 (60.29)
+10.87 (0.18)
+6.66 (0.05)
++4.57 (+39.63)
+0.959 (0.766)
+0.958 (0.967)
+36.80 (13.10)
+61.04 (26.33)
+GPT-5.6T
+No Scene
+25.42 (155.04)
+19.24 (0.23)
+12.29 (0.08)
++18.93 (+144.65)
+0.896 (0.811)
+0.895 (0.929)
+25.29 (9.88)
+41.42 (20.08)
+GPT-5.6T
+Scene
+20.79 (111.99)
+15.82 (0.19)
+10.56 (0.06)
++15.08 (+100.77)
+0.928 (0.816)
+0.932 (0.957)
+26.84 (11.85)
+45.19 (22.52)
+Category median
+–
+30.36 (279.29)
+25.90 (0.28)
+16.19 (0.12)
++9.52 (+240.54)
+0.775 (0.785)
+0.740 (0.808)
+19.32 (9.42)
+33.46 (14.14)
+evant tolerance band on roughly one in four items.
+4.1
+Comparison with the Category
+Baselines
+The last row of Table 1 shows that category knowl-
+edge alone is far from sufficient.
+The leave-one-
+out category median reaches an MAE of 25.90 cm
+(MARE 30.4%, ρ = 0.740, 33.5% within ±10%),
+the global median 47.58 cm (MARE 70.9%).
+Ev-
+ery model in every condition is substantially better:
+even the weakest configuration, GPT-5.6 Terra with-
+out scene, has a 26% lower MAE than the category
+baseline, and the best, Gemini 3.8 Flash with scene,
+a 68% lower MAE with more than twice the within-
+10% rate. On the item level, Gemini 3.8 Flash beats
+the category median on 72% (no scene) and 76%
+(scene) of all items, Grok-4.6 and MiniMax M3 on
+68–69%, and GPT-5.6 Terra on 55–59%. The VLMs
+therefore extract substantial item-specific size infor-
+mation from the image.
+4.2
+Per-Category Results
+Table 2 breaks the longest-side MAE down by the
+ten most frequent ABO product types (73% of the
+evaluation set).
+Three patterns stand out.
+First,
+the margin over the baseline is largest for hetero-
+geneous types whose members vary widely in size
+(HOME FURNITURE AND DECOR, TABLE, LAMP, HOME):
+baseline errors of 31–40 cm shrink to 7–15 cm for
+the three stronger models, so the models clearly size
+the individual object rather than the type. For large
+canonical objects with a tight prior (SOFA, BED) the
+margin is smaller, and GPT-5.6 Terra barely beats the
+baseline on sofas (28.1 and 26.1 vs. 28.5 cm). Sec-
+ond, the benefit of scene context is strongly type-
+dependent: consistent across models for tables and
+the heterogeneous home-furniture types, where the
+milieu image resolves whether an object is a side ta-
+ble or a dining table, dramatic in individual cases
+such as GPT-5.6 Terra on STORAGE HOOK (42.4 to
+14.0 cm, wall hook vs. free-standing coat rack), ab-
+sent for beds, and mixed for sofas, lamps, and chairs;
+MiniMax M3 even degrades with context on lamps,
+ottomans, and storage hooks.
+Third, the effect is
+not uniform across items: with scene context, Gem-
+ini 3.8 Flash improves on 46% of the items and
+worsens on 35% (Grok-4.6: 35/30%, MiniMax M3:
+32/30%, GPT-5.6 Terra: 43/35%), while the remain-
+ing 19–38% of the items receive an identical estimate
+in both conditions. The scene image thus helps on bal-
+ance by removing large errors, not by refining every
+estimate, and a sizable share of estimates is not influ-
+enced by the additional image at all, consistent with
+prior-driven estimation for those items (Section 5).
+4.3
+Token Usage
+Table 3 reports token consumption across the full
+sweep.
+Adding the milieu image roughly doubles
+input tokens for three models (1.9–2.1×), consistent
+with one additional image per request; MiniMax M3
+is an outlier at 10.9× (845.7 to 9,193.3 tokens per re-
+quest), which we could not attribute to image content
+and flag as a likely provider-side image-tokenization
+artifact of this endpoint. Despite the disable request,
+Gemini 3.8 Flash and Grok-4.6 report that reason-
+ing accounts for 86.7–91.7% and 96.1–97.0% of their
+output tokens at their respective effort floors, whereas
+MiniMax M3 and GPT-5.6 Terra report zero reason-
+ing tokens, confirming that reasoning was fully sup-
+pressed for the latter two.
+
+
+Table 2: Longest-side MAE in cm per ABO product type for the ten most frequent types (n = items, GT = mean ground-
+truth longest side in cm), for the leave-one-out category-median baseline and for each model without / with scene context.
+Bold marks the better of the two conditions per model where the difference exceeds 0.5 cm.
+Product type
+n
+GT
+Baseline
+Gemini 3.8F
+Grok-4.6
+MiniMax M3
+GPT-5.6T
+no / scene
+no / scene
+no / scene
+no / scene
+CHAIR
+815
+95.1
+11.86
+8.13 / 4.59
+6.25 / 6.39
+6.01 / 6.03
+9.37 / 9.25
+SOFA
+558
+192.2
+28.50
+18.43 / 18.49
+20.87 / 20.26
+20.17 / 16.84
+28.07 / 26.07
+HOME FURNITURE AND DECOR
+502
+133.3
+40.35
+10.90 / 9.27
+13.40 / 12.35
+14.36 / 13.00
+20.91 / 17.16
+TABLE
+441
+95.4
+36.22
+9.18 / 7.11
+10.12 / 9.04
+11.68 / 9.53
+22.61 / 14.89
+LAMP
+364
+76.9
+33.97
+9.63 / 8.88
+12.14 / 12.30
+10.71 / 13.33
+21.03 / 19.23
+STOOL SEATING
+185
+93.8
+13.23
+7.33 / 5.03
+5.92 / 5.68
+6.98 / 6.91
+10.02 / 8.13
+OTTOMAN
+168
+89.4
+28.25
+7.42 / 6.16
+9.17 / 7.78
+9.71 / 12.11
+20.93 / 15.75
+HOME
+154
+55.3
+30.94
+9.41 / 7.46
+9.50 / 8.51
+11.67 / 10.34
+22.72 / 19.08
+BED
+130
+205.7
+18.24
+7.88 / 7.09
+10.86 / 11.07
+9.33 / 9.42
+8.02 / 10.05
+STORAGE HOOK
+109
+62.5
+20.88
+4.55 / 5.40
+11.96 / 13.06
+10.45 / 15.72
+42.44 / 14.02
+Table 3: Total token usage across the full 4,725-item sweep, by model and condition. Reasoning tokens are billed despite our
+disable request and are included within the total output-token count, not additional to it. Gemini 3.8 Flash and Grok-4.6 could
+not be fully disabled and ran at their lowest available reasoning-effort tier instead (Section 3.3).
+Model
+Context
+Input Tokens
+Output Tokens
+Total Tokens
+Combined
+Reasoning
+Gemini 3.8 Flash
+No Scene
+6,138,728
+1,719,309
+1,575,928
+7,858,037
+Gemini 3.8 Flash
+Scene
+11,783,221
+1,455,727
+1,262,415
+13,238,948
+Grok-4.6
+No Scene
+12,632,915
+1,897,535
+1,841,345
+14,530,450
+Grok-4.6
+Scene
+24,053,511
+2,547,197
+2,448,982
+26,600,708
+MiniMax M3
+No Scene
+3,995,726
+101,951
+0
+4,097,677
+MiniMax M3
+Scene
+43,438,519
+140,890
+0
+43,579,409
+GPT-5.6 Terra
+No Scene
+27,855,523
+99,615
+0
+27,955,138
+GPT-5.6 Terra
+Scene
+58,283,718
+129,323
+0
+58,413,041
+5
+DISCUSSION AND
+LIMITATIONS
+5.1
+Preliminary Prompt-Component
+Exploration
+Before settling on the minimal two-condition design,
+we explored a one-factor-at-a-time sweep over two
+additional prompt components, building on reference-
+object prompting (Liao et al., 2024; Alker et al.,
+2025).
+The first added a guidance block listing
+common household objects with their standard di-
+mensions (e.g. a dining table at ∼76 cm, a door at
+∼200 cm height). The second replaced direct size re-
+porting with an explicit, checkable computation: the
+model identified a reference object in the milieu im-
+age, stated its standard size SR, and estimated the vi-
+sual size ratio r between target and reference; the es-
+timate was then computed programmatically as SR ·r.
+Across repeated runs, neither component, individu-
+ally or combined, changed estimation accuracy by
+more than the run-to-run variation of the identical
+condition. We had expected an externalized, check-
+able structure to at least partially substitute for the
+disabled internal reasoning; repeating the exploration
+with native reasoning enabled gave the same null re-
+sult, so it is not an artifact of reasoning being disabled.
+We report this as a negative result: it runs counter to
+prior findings on reference-object prompting obtained
+with reasoning enabled (Liao et al., 2024; Alker et al.,
+2025), but is in line with VSI-Bench, where chain-
+of-thought and self-consistency likewise failed to im-
+prove spatial answers (Yang et al., 2025).
+5.2
+Category Priors vs. Genuine Visual
+Measurement
+Are the models measuring the object, or mostly rely-
+ing on category-level size priors learned during pre-
+training (“sofas are about 2 m wide“) and adjusting
+only slightly? Three patterns in Section 4 point to-
+ward heavy reliance on priors: the heavy-tailed er-
+rors behind the mean/median gap; the much lower
+volume correlations, consistent with anchoring on a
+plausible single dimension rather than recovering all
+three axes; and the consistently positive MRE that
+
+
+shrinks with scene context but never reaches zero, as
+if the milieu image only partly corrects an underlying
+prior. The category baselines bound this interpreta-
+tion from the other side: a predictor that knows only
+the product type has a 1.3–3.1× higher MAE than the
+VLMs, is worse on every metric, and is beaten on 55–
+76% of the individual items; refining that prior to 921
+fine-grained classes (Section 3.5) still leaves it at 21
+cm, far from the 8–19 cm of the models. The esti-
+mates are therefore not reducible to a category prior;
+a more accurate description is a strong prior adjusted
+by item-specific visual evidence, with the adjustment
+being too small (positive MRE) and occasionally ab-
+sent (identical estimates with and without scene for
+19–38% of the items). This matches Meivar et al.
+(2026), who find target identity to be the most load-
+bearing cue for VLM size estimates and global scene
+geometry to be largely unused.
+5.3
+Why Do the Models Differ?
+Our data cannot attribute model differences to archi-
+tecture or training data, which are undisclosed, but
+three observations narrow them down. First, the rank-
+ing is stable across conditions and metrics: Gem-
+ini 3.8 Flash leads and GPT-5.6 Terra trails every-
+where, so the model effect is larger than, and inde-
+pendent of, the context effect.
+Second, the deficit
+of GPT-5.6 Terra is not a calibration offset: subtract-
+ing its mean signed error lowers its MAE only from
+19.24 to 18.18 cm, and dividing its estimates by its
+median estimate-to-truth ratio of 1.08 only to 18.32
+cm, still far from the 10–12 cm of the other models.
+Its errors are heavy-tailed and item-specific, which
+points to a weaker or less reliably retrieved size prior
+rather than a different unit convention.
+Third, the
+two strongest models, Gemini 3.8 Flash and Grok-
+4.6, are exactly the two whose reasoning could not
+be switched off and which still spend 87–97% of their
+output tokens on internal reasoning (Table 3). This
+confound is inherent to current provider APIs, but it
+is consistent with the interpretation that some internal
+deliberation helps size estimation while externalized
+reasoning structure in the prompt (Section 5.1) does
+not. Why scene context helps is easier to explain:
+the milieu image restores the cues that product pho-
+tography removes, a ground plane, walls, doors, and
+neighboring furniture of known typical size, i.e. the
+reference objects that prior work exploits through ex-
+plicit prompting (Liao et al., 2024; Alker et al., 2025).
+The models use these cues even without being asked
+to, and the gain is largest for the two models with the
+largest no-scene error. It is bounded, however, be-
+cause a single uncalibrated milieu image constrains
+relative, not absolute, scale, and because the benefit
+varies strongly between product types (Table 2).
+5.4
+Limitations
+ABO spans 576 product types (Collins et al., 2022),
+but our filtering did not affect all categories equally:
+discarding adjustable, variant-dependent, and bun-
+dled listings removes more furniture and multi-piece
+items than single-configuration products, so the eval-
+uation set does not preserve ABO’s category mix,
+and its 113 product types are highly unbalanced, with
+chairs and sofas alone making up 29% of the items
+and dominating the aggregate metrics in Table 1.
+ABO is also a single retailer’s catalog, so our find-
+ings may not transfer to other photographic conven-
+tions or to categories such as groceries and apparel.
+Finally, recovering absolute scale from a single 2D
+image is fundamentally ill-posed: the same silhou-
+ette is consistent with infinitely many sizes at differ-
+ent distances and focal lengths, and product photog-
+raphy strips away the scene cues that could resolve it.
+The milieu image supplies such cues, and the consis-
+tent improvement it produces confirms that this is a
+real bottleneck, but it carries no calibration informa-
+tion of its own, so the heavy-tailed outliers behind the
+mean/median gap likely correspond to items where
+neither condition gave the model a reliable scale cue.
+6
+CONCLUSION
+We benchmarked four commercial VLMs on met-
+ric size estimation from a curated, manually veri-
+fied 4,725-item subset of ABO, comparing a product-
+cutout-only condition against one adding scene con-
+text, with native reasoning disabled where the API
+permits it. Four findings emerge. (i) Off-the-shelf
+VLMs estimate the longest side of household prod-
+ucts with an MAE of 8–19 cm and a median error of
+4.5–12 cm, and they do so from the image, not from
+the product type alone: a leave-one-out category-
+median baseline has a 1.3–3.1× higher MAE and is
+beaten on 55–76% of the items. (ii) Scene context is
+a reliable lever: the milieu image reduces MAE and
+MARE for every model, with non-overlapping boot-
+strap confidence intervals, whereas elaborate prompt
+components yielded no benefit distinguishable from
+run-to-run noise, with and without native reasoning.
+(iii) The benefit of context is type-specific, large for
+objects whose scale is ambiguous from the cutout and
+absent for objects with a tight size prior, and 19–
+38% of the estimates do not change at all when the
+scene image is added. (iv) The models differ more
+
+
+than the conditions do: Gemini 3.8 Flash leads on ev-
+ery metric and GPT-5.6 Terra trails throughout, with
+item-specific errors that neither an additive nor a mul-
+tiplicative calibration removes. Together, the results
+characterize current VLM size estimation as a strong
+category prior that is adjusted, but not replaced, by
+visual evidence. The accuracy of the best configura-
+tion (74% of items within ±10%) points towards a
+concrete application: an automatic size-consistency
+check for composited or generated milieu images.
+Future work should add geometry-based estimators
+as baselines, extend the comparison to open-weight
+models whose reasoning can be controlled fully, and
+test whether multiple milieu views narrow the remain-
+ing gap.
+ACKNOWLEDGEMENTS
+This work was carried out in the project AI Fotostudio,
+funded by the Austrian Research Promotion Agency
+(FFG, grant no. 60931359) in cooperation with Pre-
+media GmbH. The evaluation set was created during
+this study and can be reconstructed with the repli-
+cation kit on Zenodo (Serban et al., 2026). The au-
+thors have no conflicts of interest to declare. AI tools
+were used for text manipulations such as proofread-
+ing, rewriting, and shortening the text.
+REFERENCES
+Alayrac, J.-B., Donahue, J., Luc, P., Miech, A., Barr,
+I., Hasson, Y., Lenc, K., Mensch, A., Millicah, K.,
+Reynolds, M., Ring, R., Rutherford, E., Cabi, S., Han,
+T., Gong, Z., Samangooei, S., Monteiro, M., Menick, J.,
+Borgeaud, S., Brock, A., Nematzadeh, A., Sharifzadeh,
+S., Binkowski, M., Barreira, R., Vinyals, O., Zisserman,
+A., and Simonyan, K. (2022). Flamingo: a visual lan-
+guage model for few-shot learning. In Proceedings of
+the 36th International Conference on Neural Informa-
+tion Processing Systems, NIPS ’22, Red Hook, NY, USA.
+Curran Associates Inc.
+Alker, M., Schedl, D. C., and St¨ockl, A. (2025). Detection
+and measurement of hailstones with multimodal large
+language models. In 2025 International Conference on
+Electrical and Computer Engineering Researches (ICE-
+CER), pages 1–6.
+Azad, S., Jain, Y., Garg, R., Rawat, Y. S., and Vineet,
+V. (2025). Understanding depth and height perception
+in large visual-language models.
+In Proc. IEEE/CVF
+Conference on Computer Vision and Pattern Recognition
+Workshops (CVPRW).
+Bagherinezhad, H., Hajishirzi, H., Choi, Y., and Farhadi, A.
+(2016). Are elephants bigger than butterflies? Reason-
+ing about sizes of objects. In Proc. AAAI Conference on
+Artificial Intelligence.
+Bhat, S. F., Birkl, R., Wofk, D., Wonka, P., and M¨uller, M.
+(2023). ZoeDepth: Zero-shot transfer by combining rela-
+tive and metric depth. arXiv preprint arXiv:2302.12288.
+Brazil, G., Kumar, A., Straub, J., Ravi, N., Johnson, J.,
+and Gkioxari, G. (2023). Omni3D: A large benchmark
+and model for 3D object detection in the wild. In Proc.
+IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR).
+Cai, W., Ponomarenko, I., Yuan, J., Li, X., Yang, W., Dong,
+H., and Zhao, B. (2025). SpatialBot: Precise spatial un-
+derstanding with vision language models. In Proc. IEEE
+International Conference on Robotics and Automation
+(ICRA).
+Chang, A. X., Funkhouser, T., Guibas, L., Hanrahan, P.,
+Huang, Q., Li, Z., Savarese, S., Savva, M., Song, S.,
+Su, H., Xiao, J., Yi, L., and Yu, F. (2015). ShapeNet:
+An information-rich 3D model repository. arXiv preprint
+arXiv:1512.03012.
+Chen, B., Xu, Z., Kirmani, S., Ichter, B., Driess, D., Flo-
+rence, P., Sadigh, D., Guibas, L., and Xia, F. (2024). Spa-
+tialVLM: Endowing vision-language models with spatial
+reasoning capabilities. In Proc. IEEE/CVF Conference
+on Computer Vision and Pattern Recognition (CVPR).
+Chen, P., Lou, Y., Cao, S., Guo, J., Fan, L., Wu, Y., Yang, L.,
+Ma, L., and Ye, J. (2025). SD-VLM: Spatial measuring
+and understanding with depth-encoded vision-language
+models. In NeurIPS.
+Cheng, A.-C., Yin, H., Fu, Y., Guo, Q., Yang, R., Kautz, J.,
+Wang, X., and Liu, S. (2024). SpatialRGPT: Grounded
+spatial reasoning in vision language models. In Advances
+in Neural Information Processing Systems (NeurIPS).
+Collins, J., Goel, S., Deng, K., Luthra, A., Xu, L., Gun-
+dogdu, E., Zhang, X., Vicente, T. F. Y., Dideriksen, T.,
+Arora, H., Guillaumin, M., and Malik, J. (2022). ABO:
+Dataset and benchmarks for real-world 3d object under-
+standing. In 2022 IEEE/CVF Conference on Computer
+Vision and Pattern Recognition (CVPR), pages 21094–
+21104.
+Daxberger, E., Wenzel, N., Griffiths, D., Gang, H.,
+Lazarow, J., Kohavi, G., Kang, K., Eichner, M., Yang, Y.,
+Dehghan, A., and Grasch, P. (2025). MM-Spatial: Ex-
+ploring 3D spatial understanding in multimodal LLMs.
+In Proc. IEEE/CVF International Conference on Com-
+puter Vision (ICCV).
+Deitke, M., Schwenk, D., Salvador, J., Weihs, L., Michel,
+O., VanderBilt, E., Schmidt, L., Ehsani, K., Kembhavi,
+A., and Farhadi, A. (2023). Objaverse: A universe of
+annotated 3D objects. In Proc. IEEE/CVF Conference
+on Computer Vision and Pattern Recognition (CVPR).
+Fan, Z., Zhang, J., Li, R., Zhang, J., Chen, R., Hu, H.,
+Wang, K., Wang, P., Qu, H., Zhou, S., Wang, D., Yan,
+Z., Xu, H., Theiss, J., Chen, T., Li, J., Tu, Z., Wang, Z.,
+
+
+and Ranjan, R. (2026). VLM-3R: Vision-language mod-
+els augmented with instruction-aligned 3D reconstruc-
+tion. In Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition (CVPR), pages
+31054–31065.
+Feng, H., Lian, L., Dunlap, L., Shu, J., Wang, X., Wang, R.,
+Darrell, T., Suhr, A., and Kanazawa, A. (2026). Visually
+prompted benchmarks are surprisingly fragile.
+Fu, X., Hu, Y., Li, B., Feng, Y., Wang, H., Lin, X., Roth,
+D., Smith, N. A., Ma, W.-C., and Krishna, R. (2024).
+Blink: Multimodal large language models can see but
+not perceive. In Computer Vision – ECCV 2024: 18th
+European Conference, Milan, Italy, September 29–Oc-
+tober 4, 2024, Proceedings, Part XXIII, page 148–166,
+Berlin, Heidelberg. Springer-Verlag.
+Hoiem, D., Efros, A. A., and Hebert, M. (2008). Putting ob-
+jects in perspective. International Journal of Computer
+Vision, 80:3–15.
+Kamath, A., Hessel, J., and Chang, K.-W. (2023). What’s
+“up” with vision-language models? Investigating their
+struggle with spatial reasoning.
+In Proc. Conference
+on Empirical Methods in Natural Language Processing
+(EMNLP).
+Liao, Y.-H., Mahmood, R., Fidler, S., and Acuna, D. (2024).
+Reasoning paths with reference objects elicit quantita-
+tive spatial reasoning in large vision-language models.
+In Al-Onaizan, Y., Bansal, M., and Chen, Y.-N., edi-
+tors, Proceedings of the 2024 Conference on Empirical
+Methods in Natural Language Processing, pages 17028–
+17047, Miami, Florida, USA. Association for Computa-
+tional Linguistics.
+Liu, F., Emerson, G., and Collier, N. (2023). Visual spatial
+reasoning. Transactions of the Association for Computa-
+tional Linguistics, 11:635–651.
+Liu, X., Yin, D., Feng, Y., and Zhao, D. (2022). Things
+not written in text: Exploring spatial commonsense from
+visual signals. In Proc. 60th Annual Meeting of the As-
+sociation for Computational Linguistics (ACL).
+Meivar, B., Perek, S., Shvartzman, S., Schwartz, E., and
+Avidan, S. (2026). Ill-posed by design: Probing evidence
+use in vlms.
+Sahoo, P., Singh, A. K., Saha, S., Jain, V., Mondal, S., and
+Chadha, A. (2024). A systematic survey of prompt engi-
+neering in large language models: Techniques and appli-
+cations. arXiv preprint arXiv:2402.07927.
+Serban, R., Alker, M., St¨ockl, A., Brecht, R., Weberberger,
+M., and Schedl, D. C. (2026). ABO Product–Scene Pairs
+with Ground Truth Sizes. https://doi.org/10.5281/ze
+nodo.22708149. Replication kit (download script and
+manifest), version 1, September 11, 2026.
+Sun, X., Wu, J., Zhang, X., Zhang, Z., Zhang, C., Xue, T.,
+Tenenbaum, J. B., and Freeman, W. T. (2018). Pix3D:
+Dataset and methods for single-image 3D shape model-
+ing. In Proc. IEEE Conference on Computer Vision and
+Pattern Recognition (CVPR).
+Wang, X., Wei, J., Schuurmans, D., Le, Q., Chi, E.,
+Narang, S., Chowdhery, A., and Zhou, D. (2023). Self-
+consistency improves chain of thought reasoning in lan-
+guage models.
+In Proc. International Conference on
+Learning Representations (ICLR).
+Wei, J., Wang, X., Schuurmans, D., Bosma, M., Ichter, B.,
+Xia, F., Chi, E., Le, Q., and Zhou, D. (2022). Chain-
+of-thought prompting elicits reasoning in large language
+models. In Advances in Neural Information Processing
+Systems (NeurIPS).
+Wu, J., Zhang, Z., Xia, Y., Li, X., Xia, Z., Chang, A., Yu,
+T., Kim, S., Rossi, R. A., Zhang, R., Mitra, S., Metaxas,
+D. N., Yao, L., McAuley, J., and Zhang, Y. (2024). Vi-
+sual prompting in multimodal large language models: A
+survey. arXiv preprint arXiv:2409.15310.
+Yang, J., Yang, S., Gupta, A. W., Han, R., Fei-Fei, L., and
+Xie, S. (2025).
+Thinking in space: How multimodal
+large language models see, remember, and recall spaces.
+In 2025 IEEE/CVF Conference on Computer Vision and
+Pattern Recognition (CVPR), pages 10632–10643.
+Yang, J., Zhang, H., Li, F., Zou, X., Li, C., and Gao,
+J. (2023).
+Set-of-mark prompting unleashes extraor-
+dinary visual grounding in GPT-4V.
+arXiv preprint
+arXiv:2310.11441.
+Yang, L., Kang, B., Huang, Z., Zhao, Z., Xu, X., Feng, J.,
+and Zhao, H. (2024). Depth anything V2. In Advances
+in Neural Information Processing Systems (NeurIPS).
+Zhang, W., Ng, W. E., Ma, L., Wang, Y., Zhao, J., Koe-
+necke, A., Li, B., and Wang, L. (2025).
+SPHERE:
+Unveiling spatial blind spots in vision-language models
+through hierarchical evaluation. In Che, W., Nabende,
+J., Shutova, E., and Pilehvar, M. T., editors, Proceedings
+of the 63rd Annual Meeting of the Association for Com-
+putational Linguistics (Volume 1: Long Papers), pages
+11591–11609, Vienna, Austria. Association for Compu-
+tational Linguistics.
+Zhang, Z., Zhang, A., Li, M., Zhao, H., Karypis, G., and
+Smola, A. (2024). Multimodal chain-of-thought reason-
+ing in language models. Transactions on Machine Learn-
+ing Research.

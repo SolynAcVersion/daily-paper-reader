@@ -1,0 +1,771 @@
+SixthView: A Benchmark for Hidden-View
+Reconstruction and 3D Assembly Reasoning
+Pooya Khosravi1,2,∗†, Jen-Feng Chang1,†, Fnu Pramono1,†
+1Meta, 2University of California, Irvine
+∗Work done during an internship at Meta, †All authors contributed equally.
+Inferring the unseen side of a 3D assembly requires reasoning about part placement and occlusion.
+Different assemblies can match the observed views while producing different hidden views, leaving
+the target ambiguous. We introduce SixthView, a benchmark in which models predict a sixth
+orthographic view from five observed views and information about the component shapes. The
+benchmark contains 602 synthetic polycube assemblies with 2–10 parts and requires a dense grid
+of part labels for the missing view, allowing both exact-view and cell-level evaluation. For each
+item, we exhaustively verify that all legal assemblies consistent with the exact component geometry
+and observed label grids yield the same target view. With these inputs, the task tests symbolic
+assembly and coordinate reasoning. The image-only variants additionally require shape recovery
+from rendered views, where occlusion can make different 3D shapes look identical. We evaluate three
+vision-language models under four input conditions. Across 552 items with complete evaluations,
+exact-grid accuracy with images plus exact text ranges from 33.2% to 85.4%. Adding exact text to
+separate images improves accuracy by 19.7–63.0 percentage points, whereas adding images to exact
+text changes it by only −0.5 to +2.1 points. Separate image panels outperform a merged sheet by
+6.7–11.1 points. The results show that performance depends strongly on access to exact symbolic
+information, with little further improvement from images once the geometry is specified. GitHub:
+https://github.com/facebookresearch/sixthview_benchmark.
+1
+Introduction
+Humans routinely infer three-dimensional structure from a small collection of views. This ability supports part
+assembly, mechanical visualization, and other forms of spatial problem solving [3, 17]. Current vision-language
+models (VLMs) remain brittle when the viewpoint changes or the evidence spans several images [1, 13, 19, 25].
+Most benchmarks expose this brittleness through a multiple-choice relation or a coarse action. A model can
+therefore succeed without committing to a complete, checkable geometric interpretation.
+Discrete orthographic view completion offers a focused diagnostic. Given several projections, the solver
+must align coordinate frames, associate object parts across views, reason through occlusion, and determine
+the first visible part on every output ray. Predicting a dense label grid requires more explicit geometric
+commitments than selecting a relation or an action. Each cell makes a local error observable. When exact
+component coordinates are supplied, the task primarily tests symbolic assembly and coordinate reasoning;
+it does not require recovering those shapes from images. We use reasoning to describe these required task
+operations, not an inference about a model’s internal computational process.
+This task is meaningful only when the observations determine the requested view. Orthographic projection
+discards depth, and distinct solids can share the same projections, much as a collection of silhouettes specifies
+only a visual hull [9]. Even known component shapes may admit several legal placements that agree with
+every observed surface. If those placements produce different hidden views, scoring against one annotated
+grid confounds a reasoning error with an underdetermined question. Target uniqueness is thus a prerequisite
+for valid evaluation and must be established for each generated item.
+Motivated by these requirements, we introduce SixthView, a validated diagnostic benchmark for
+structured 3D spatial reasoning and assembly, expressed as dense hidden-view prediction. Our work makes
+1
+arXiv:2611.23891v1  [cs.CV]  18 Nov 2026
+
+
+three connected contributions. First, we provide a benchmark with complete, localized predictions.
+Its 602 problems span workspaces from 33 to 103 and contain 100 or 101 items per held-out direction. Second,
+we provide a validated construction procedure. It generates connected labeled polycubes, screens them
+for simple shortcuts, and automatically checks that each benchmark item’s five first-hit label grids and
+exact labeled piece shapes determine one target under all proper rotations and in-bounds translations. This
+validation scope directly covers the two conditions that provide exact piece geometry. The two image-only
+conditions serve as secondary diagnostics because static piece renders can leave geometry ambiguous. Third,
+we present an item-matched three-model evaluation. Four input conditions and three repeated trials
+measure sensitivity to exact geometry and image layout. A sanitized ledger of final parsed grids, statuses,
+hashes, and scores supports recomputation without raw rationales or model-internal reasoning. These
+synthetic assembly problems provide a focused spatial diagnostic; transfer to natural images or physical
+assembly remains outside the benchmark’s scope.
+2
+Related work
+Spatial reasoning diagnostics.
+CLEVR and GQA established generated scenes and targeted splits as
+diagnostic tools [4, 6]. BLINK, PureSpace, and psychometric evaluations expose gaps in perception and
+spatial abilities [1, 11, 22]. SPHERE organizes human-annotated spatial questions into single-skill, multi-skill,
+and reasoning levels; counting uses open-ended numerical answers, while other tasks use multiple choice [26].
+3DSRBench evaluates height, orientation, location, and multi-object relations with visual questions on natural
+images, including viewpoint-robustness subsets [13]. These benchmarks diagnose broader visual spatial skills
+than the discrete assembly operations isolated by SixthView.
+Multiview evidence and answer formats.
+MuirBench evaluates diverse multi-image relations with
+multiple-choice questions and pairs standard instances with minimally changed unanswerable variants [18].
+CityCube extends cross-view evaluation to urban environments, using multiple-choice questions across camera
+movements and platforms such as vehicles, drones, and satellites [21]. MultiView-Bench targets world-centric
+integration and asks for an object’s relative position along three global axes as a compact relation tuple [25].
+VSI-Bench, MindCube, VIEW2SPACE, and SpatialMosaic offer further tests of integration across partial
+observations [7, 10, 19, 23]. Thus multiview integration, coordinate reasoning, and answerability are already
+established evaluation goals. SixthView contributes their combination with a dense label for every target
+ray and an exhaustive check that all assemblies consistent with exact geometric evidence agree on that target.
+Orthographic geometry and validation.
+SPARE3D, SpatialViz-Bench, TACIT, and 3ViewSense study
+projection and view completion [2, 14, 20, 24], while CReFT-CAD, Ortho2CAD, MechVQA, and OmniMech
+target richer engineering artifacts [5, 8, 12, 15]. PolyComp is closest in using polycubes and exhaustive rigid
+transformations, but verifies candidate composition rather than whether observations identify one scored
+target [16]. SixthView guarantees a unique held-out target even when several latent assemblies remain
+feasible. It applies to the conditions supplying exact component coordinates and observed label grids; the
+image-only variants remain uncertified diagnostics. This defines a complementary benchmark for structured
+assembly, without claiming a general measure of visual 3D understanding.
+3
+Task and benchmark construction
+3.1
+Task definition
+Let V : {0, . . . , n −1}3 →{0, 1, . . . , k} be a voxel assembly. Label 0 denotes empty space, and each nonzero
+label identifies one connected piece. For a direction d ∈{±X, ±Y, ±Z}, let Rd(i, j) = (x1, . . . , xn) be the
+camera-to-object ray through image cell (i, j). For a nonempty ray, define
+td(i, j) = min{s : V (xs)̸ = 0},
+Fd(i, j) = V (xtd(i,j)).
+(1)
+If the ray is empty, we set Fd(i, j) = .. An item withholds one direction h and asks the model to generate Fh
+as n strings of length n.
+2
+
+
+Generate
+Connected la-
+beled polycubes
+33 to 103 workspaces
+Render
+Five projections and
+separated parts
+One view withheld
+Validate
+One target from
+exact shapes
+and five label grids
+Evaluate
+Two exact-
+geometry conditions
+Two visual diagnostics
+602 items
+|
+100–101 per held-out direction
+|
+3 evaluated models
+|
+dense outputs
+(a) 33 workspace with 3 pieces
+(b) 73 workspace with 8 pieces
+Figure 1. Benchmark overview and scale. Each item contains five observed projections, one held-out projection, and
+two separated views of every piece. The 33 example shows the basic task. The 73 example illustrates the denser
+occlusion and larger piece vocabulary at higher levels. Exact shapes and label grids are used for dataset validation;
+models receive one of the four representations defined in Sec. 5.
+The abstract geometric evidence consists of the five grids Fd for d̸ = h and the exact labeled shape of
+every piece. Arms 1 and 3 expose this evidence as label grids and local voxel coordinates and are the primary
+conditions covered by the exact-geometry validation. Arms 2 and 4 instead show two static renders of each
+separated piece. They are secondary visual diagnostics: performance also depends on recovering shape from
+pixels, and the renders can leave piece geometry ambiguous. Exact text supplies the piece shapes; placement,
+cross-view alignment, occlusion, and the target-grid serialization remain to be resolved. Piece position is
+always unknown. On 171 benchmark items, the separated pieces appear in rotated poses and their assembled
+orientation must also be recovered.
+Rendered surface cells distinguish a flush hit, a recessed hit, and an empty ray. The scored grid records
+only the first-hit piece label or the empty symbol. Every panel gives its screen-right and screen-up axes. This
+convention fixes the orientation of the requested output without requiring a canonical front view.
+3.2
+Procedural instance construction
+Generation separates geometric diversity from answer validation. A proposal begins with the complete n3
+lattice. Straight channels remove entire lines of voxels and expose interior geometry from two opposing
+directions. Rare enclosed cavities reduce visible evidence. Every removal preserves connectivity of the
+occupied volume.
+The remaining cells are partitioned into k pieces by randomized multi-source growth. Each seed expands
+through face-adjacent unassigned cells until the volume is covered. We reject stalled growth, disconnected
+pieces, and pieces with fewer than three voxels. The resulting labeled polycubes contain irregular tabs,
+notches, and cross-view boundaries while still forming one connected assembly.
+Eight levels vary workspace size, piece count, channel frequency, and cavity frequency. Sizes increase
+contiguously from 33 to 103, and piece counts range from 2 to 10. At sizes 43 and above, approximately one
+third of items rotate every separated piece away from its assembled pose. Rotation is crossed with scale
+rather than reserved for the largest instances.
+3
+
+
+n
+Items
+Piece range
+3
+58
+2 to 3
+4
+80
+3 to 5
+5
+88
+4 to 7
+6
+88
+4 to 8
+7
+80
+5 to 9
+8
+80
+5 to 10
+9
+64
+6 to 10
+10
+64
+6 to 10
+All
+602
+2 to 10
+Table 1. Benchmark composition by workspace size.
+3.3
+Acceptance criteria and corpus
+Every proposal must satisfy four conditions. First, the occupied volume and each labeled piece are connected,
+nonempty, and in bounds. Second, none of the five observed grids is identical to the target. Third, a per-item
+constant label may score at most 60%, and the mirrored opposite view may score at most 75%. Fourth, the
+verifier from Sec. 4 must establish that the exact labeled shapes and five observed grids determine one target.
+The benchmark contains 602 assemblies satisfying all four criteria, with 101 items each for +X and +Y
+and 100 for each remaining held-out direction. Table 1 summarizes the distribution by workspace size and
+piece count.
+3.4
+Representations and leakage control
+The renderer creates six ordered surface slots, including a placeholder at the withheld direction. It also
+creates two separated views of the pieces and one merged sheet. Letters and colors redundantly encode
+identity. The text transcription gives the five letter grids, flush or recessed state, explicit axis conventions,
+and each piece in local coordinates. Global placement is absent.
+The evaluation runner constructs an arm-specific payload containing only the prompt and images assigned
+to that condition. It does not expose the dataset manifest or answer files to the model. The dataset stores
+exact geometry for auditing. Target renders and assembled views are stored separately from the model-facing
+inputs. Every evaluation row stores a prompt hash, while the dataset manifest hashes the prompt file and
+fixes the ordered image filenames. A changed prompt is treated as a new evaluation condition. We also reject
+any item whose target matches a shown panel or closely copies a worked formatting example.
+3.5
+Diagnostic subsets and shortcut baselines
+A target cell is directly recoverable when its target ray is empty or its first-hit voxel is also a first hit in at
+least one observed direction. The opposite observed view reveals every empty target ray. The remaining cells
+form the hard-cell set H. This definition uses the ground-truth geometry only to construct an evaluation
+mask; it never changes the input or target. Across the 602 items, 14,677 of 27,794 target cells (52.8%) are
+directly recoverable and 13,117 (47.2%) are hard; only 17 of 602 items contain no hard cell.
+Three shortcut references can calibrate cell accuracy: a per-item majority label, the transformed opposite
+view, and an oracle that copies directly recoverable cells before filling the remainder. The oracle uses target
+information to select its fill label and is therefore a diagnostic stress test rather than a usable solver. The
+majority and correctly target-oriented opposite-view baselines obtain 43.5% and 21.2% mean per-item cell
+accuracy, respectively, and neither solves any item exactly.
+4
+Dataset validation and target checks
+Orthographic observations can be compatible with several latent assemblies. Target validation therefore
+requires every legal assembly consistent with an item’s exact evidence to yield the same held-out grid. The
+4
+
+
+Validation property
+Items
+Unique held-out target
+602
+One candidate placement per piece
+550
+Multiple candidates for at least one piece
+52
+Table 2. Exhaustive target validation of the 602-item benchmark. Candidate counts refer to piece placements after
+filtering.
+Arm 2: multi-image
+6 + 2k separate images
+Arm 1: text
+five grids and local voxels
+Arm 3: image+text
+Arm 2 plus exact transcript
+Arm 4: sheet
+one merged image
+RQ1
+RQ2
+RQ3
+Figure 2. Paired experimental contrasts. RQ1 compares exact text with rendered evidence. RQ2 adds exact symbolic
+evidence to the images. RQ3 jointly changes image count and effective panel resolution by composing the same panels
+into one sheet.
+check is run separately for every item and is bound to its five first-hit label grids, exact labeled voxel shapes,
+held-out axis, target, and content hash. The guarantee covers Arms 1 and 3, which expose exact piece
+coordinates; shape identifiability from the static renders in Arms 2 and 4 remains unverified.
+For each piece, the validator enumerates all 24 proper cube rotations and every in-bounds integer
+translation. It removes placements that contradict an empty observed ray, fail to intersect a ray showing that
+piece, or put another label at the camera-nearest boundary voxel. Search then enumerates the remaining
+placement combinations, pruning only overlaps. Every complete combination is exactly reprojected onto the
+five observed faces. An item passes when the planted assembly remains feasible and every evidence-consistent
+assembly produces the stored held-out grid. Multiple latent assemblies are allowed when their scored targets
+agree.
+The check deliberately omits connectivity and mechanical-support constraints on alternative assemblies,
+enlarging the candidate set. It also omits rendered flush and recessed markers. The guarantee therefore holds
+using a subset of the evidence supplied in the text-supported conditions.
+Across the benchmark, 550 items have a singleton placement domain for every piece and 52 require
+multiple candidates. The largest Cartesian candidate product is 42 and the largest overlap-pruned search
+visits 31 nodes.
+Each JSONL certificate records the algorithm version, item SHA-256, candidate counts, Cartesian search
+size, visited-node count, and reachable target-face set. The verification program independently reconstructs
+candidates and projections from the dataset. It also re-derives the 24 rotations and checks its camera-ray
+convention against the generation projection. The dataset manifest stores separate hashes for the dataset,
+shortcut records, validator, and validation certificates, supporting verification of their consistency. A full
+602-item validation run takes 110 seconds (0.183 seconds/item, 103 MiB peak memory) on a 16-core Apple
+M4 Max.
+5
+Experimental design
+Research questions.
+The evaluation is organized around three paired questions. RQ1 asks how perfor-
+mance differs between exact textual geometry and rendered visual evidence. RQ2 asks whether adding exact
+symbolic evidence helps when the images remain available. RQ3 asks how strongly performance depends on
+presenting the visual panels separately or on one sheet.
+5
+
+
+5.1
+Item-matched input conditions
+All conditions use the same 602 items and the same output contract. Arm 1 gives the five label grids, their
+flush or recessed state, the axis convention, and each piece as local voxel coordinates. Arm 2 supplies six
+ordered surface slots and two isolated images per piece. Arm 3 adds the Arm 1 transcription to the Arm 2
+images. Arm 4 contains the same visual panels as Arm 2 in one composite. The task and output contract are
+shared; no condition receives the target grid or global piece placement.
+The contrasts in Fig. 2 jointly vary information and representation. Arm 1 provides exact piece geometry,
+while image-only inputs can leave it ambiguous even for a perfect observer. Arm 3 adds both more precise
+geometric information and a symbolic interface. Arm 4 changes image count together with per-panel resolution.
+Arms 1 and 3 are primary conditions covered by the exact-geometry validation domain. Arms 2 and 4 are
+secondary visual diagnostics because their static renders can leave piece geometry ambiguous.
+5.2
+Models and repetitions
+We evaluate Gemini 3.7 Flash, GPT-5.5 (gpt-5.5), and Claude Opus 4.8. The evaluation schedules three
+attempts for every model, condition, and benchmark item: 3 × 4 × 602 × 3 = 21,672 evaluation keys, or 1,806
+per model-condition cell. Exact endpoint identifiers and inference controls are retained for every call. An
+endpoint substitution is a separate condition and is never pooled with the requested target.
+Each endpoint uses a documented, provider-specific reasoning setting and output limit. Model-to-model
+comparisons therefore characterize the deployed systems under their respective inference settings.
+The evaluation ledger contains one sanitized row per evaluation key, recording the model and endpoint,
+arm, item, repetition, prompt hash, request and parse status, final parsed grid, scores, effort and token
+metadata, latency, and timestamp. The hashed dataset manifest fixes the item, prompt, answer, shortcut, and
+certificate files. Credentials, internal URLs, raw replies, and rationales remain private. Each model–condition–
+item–repetition combination appears once, giving 21,672 scheduled keys: 21,608 observed records and 64
+explicit missing records, all from Opus. Our primary comparison uses the common complete-case panel of 552
+items for which every repetition is present for every model and arm. This avoids treating concentrated Opus
+image-call missingness as model error. We separately report the scheduled-run endpoint on all 602 items,
+assigning zero to malformed, empty, truncated, or missing attempts. Because archived logs cannot distinguish
+every unmade request from an infrastructure failure, that secondary Opus endpoint is labeled incomplete.
+5.3
+Metrics and statistical analysis
+Exact-grid accuracy is primary because it requires a complete reconstruction in the requested frame. Cell
+accuracy gives partial credit. We average cell metrics per item before aggregation, giving each item equal
+weight across grid sizes. Each item’s three attempts form one statistical cluster.
+Across three trials, pass@3 marks an item solved at least once. Pass3 marks an item solved in all three
+attempts. The public ledger records parse status, response coverage, token use, and latency for separate
+analysis. Malformed and empty attempted outputs remain in the primary denominator.
+Confidence intervals use a deterministic percentile bootstrap with 10,000 resamples of the 552 complete-
+case item-level means. Arm effects resample paired item differences. Two-sided exact sign tests compare
+the direction of each nonzero item-level difference, dropping ties; Holm correction covers the nine primary
+model-by-question tests. Subgroup analyses are descriptive. These intervals describe sensitivity to benchmark
+composition at the evaluated endpoint versions.
+6
+Results
+6.1
+Validated structured spatial reasoning
+Table 3 reports the primary common complete-case analysis. Its 552 items have all three repetitions observed
+for every model and arm, restricting comparisons to fully observed evaluations on a shared item set. The full
+602-item scheduled-run endpoint, including 64 explicit missing Opus records, is reported separately in the
+supplement and gives the same qualitative ordering.
+6
+
+
+Validated exact geometry
+Visual diagnostics
+Model
+Text
+Image+text
+Images
+Sheet
+Gemini 3.7
+77.7 / 96.8
+79.8 / 97.2 22.4 / 88.2 11.9 / 82.3
+GPT-5.5
+33.6 / 85.5
+33.2 / 84.6 13.5 / 75.2
+6.8 / 59.6
+Opus 4.8
+85.6 / 98.0
+85.4 / 98.0 22.4 / 85.3 11.4 / 58.6
+Table 3. Primary exact-grid / cell accuracy (%) on the common complete-case panel (N = 552), with three repetitions
+per item. The first two columns are covered by the exact-geometry target check; the last two are secondary visual
+diagnostics. Bold marks the higher exact accuracy within the primary conditions.
+Adding images to exact text yields small changes in accuracy: image+text differs from text by +2.1 points
+for Gemini (95% CI [0.0, 4.2]), −0.5 for GPT-5.5 ([−2.4, 1.4]), and −0.2 for Opus ([−2.0, 1.7]). Exact accuracy
+in the combined condition ranges from 33.2% for GPT-5.5 to 85.4% for Opus. Exact text already supplies
+the shapes and observed labels, so these scores primarily reflect symbolic assembly, coordinate handling, and
+serialization.
+6.2
+Representation, packaging, and reliability
+Adding exact text to separate images raises exact accuracy by 57.4 points for Gemini (95% CI [53.9, 60.9]),
+19.7 for GPT-5.5 ([17.0, 22.3]), and 63.0 for Opus ([59.6, 66.4]). This gap reflects differences in geometric
+information and representation, together with possible visual extraction errors. Ambiguity in static piece
+renders further limits attribution of the gap to perception. Separate panels outperform the merged sheet by
+10.5 points for Gemini ([8.2, 12.8]), 6.7 for GPT-5.5 ([4.9, 8.6]), and 11.1 for Opus ([8.7, 13.5]). This contrast
+jointly changes image count and effective panel resolution.
+For image+text, pass@3 / pass3 is 90.9 / 67.9 for Gemini, 45.5 / 22.5 for GPT-5.5, and 94.4 / 73.2 for
+Opus. The combined condition exclusively solves 25, 28, and 13 items, respectively, that neither text nor
+separate images solves once; we call these combined-only solved items. Across all three models, 19/552 items
+(3.4%) are never solved in image+text.
+Scale and task difficulty.
+At n = 9 and n = 10, separate-image and sheet exact accuracy approach
+zero, while exact-geometry conditions remain substantially stronger but decline with size. Workspace size
+also changes piece count and occlusion, and rotated presentations occur only at sizes 43 and above. These
+covarying factors limit interpretation of the descriptive size trends.
+7
+Limitations and broader impact
+SixthView uses synthetic voxel geometry, cardinal cameras, and a small piece alphabet. Generalization to
+natural-image reconstruction, continuous pose, metric uncertainty, dynamics, or physical assembly requires
+further evaluation. Exact coordinates deliberately remove shape extraction from the primary conditions,
+which measure symbolic assembly, coordinate transformation, and serialization. The automated target check
+applies only when exact labeled shapes are supplied (Arms 1 and 3). Arms 2 and 4 use two static renders
+per piece, so their scores can mix visual ambiguity, perception, assembly reasoning, and serialization. A
+separate audit of generated piece renders finds a same-size alternative with the same two-render appearance
+for 26.2% of tested pieces. This piece-level lower bound leaves item-level target ambiguity unresolved, since
+the assembled views may disambiguate individual pieces. The ground-truth-visible three-rater audit in the
+supplement assesses rendering quality; blinded human performance and pixel-level uniqueness remain open
+evaluation questions.
+The three endpoints use different reasoning controls and output limits, so the scores characterize deployed
+systems under their respective inference settings. Comparisons with open-weight VLMs and independent
+classical reconstruction solvers remain for future work. The exhaustive validator checks exact-geometry
+feasibility and target agreement against the known answer. The sanitized evaluation ledger supports metric
+7
+
+
+recomputation from prompts, hashes, parsed final grids, statuses, and scores. Analysis of model-internal
+reasoning remains outside its scope.
+8
+Conclusion
+SixthView combines dense hidden-view prediction with exhaustive target validation to diagnose structured
+3D spatial reasoning and assembly. On the primary 552-item panel, adding exact geometry to images gains
+19.7–63.0 accuracy points, while adding images to exact text changes accuracy by only −0.5 to +2.1 points.
+These findings characterize representation sensitivity in a symbolic assembly task. The image-only variants
+remain uncertified, and their scores may combine visual extraction errors, geometric ambiguity, and assembly
+errors. The benchmark’s value is a reproducible, cell-level test of discrete spatial operations with exact
+evidence; general visual 3D understanding requires additional evaluation beyond this synthetic setting.
+References
+[1] Xingyu Fu, Yushi Hu, Bangzheng Li, Yu Feng, Haoyu Wang, Xudong Lin, Dan Roth, Noah A. Smith,
+Wei-Chiu Ma, and Ranjay Krishna. BLINK: Multimodal large language models can see but not perceive.
+In ECCV, pages 148–166, 2024.
+[2] Wenyu Han, Siyuan Xiang, Chenhui Liu, Ruoyu Wang, and Chen Feng. SPARE3D: A dataset for
+SPAtial REasoning on three-view line drawings. In CVPR, pages 14678–14687, 2020.
+[3] Mary Hegarty. Mechanical reasoning by mental simulation. Trends in Cognitive Sciences, 8(6):280–285,
+2004.
+[4] Drew A. Hudson and Christopher D. Manning. GQA: A new dataset for real-world visual reasoning and
+compositional question answering. In CVPR, pages 6693–6702, 2019.
+[5] Aditya Joglekar, Amit Regmi, Kenji Shimada, and Levent Burak Kara. Ortho2CAD: 3d CAD generation
+from orthographic drawings using vision language models. arXiv preprint arXiv:2607.08891, 2026.
+[6] Justin Johnson, Bharath Hariharan, Laurens van der Maaten, Li Fei-Fei, C. Lawrence Zitnick, and Ross
+Girshick. CLEVR: A diagnostic dataset for compositional language and elementary visual reasoning. In
+CVPR, pages 1988–1997, 2017.
+[7] Fucai Ke, Zhixi Cai, Boying Li, Long Chen, Beibei Lin, Weiqing Wang, Pari Delir Haghighi, Gholamreza
+Haffari, and Hamid Rezatofighi. VIEW2SPACE: Studying multi-view visual reasoning from sparse
+observations. In ECCV, 2026.
+[8] Qian Kou, Xiaofeng Shi, Yulin Li, Xiaosong Qiu, Xinyang Wang, Hua Zhou, and Dongxing Cao. MechVQA:
+Benchmarking and enhancing multimodal llms on comprehensive mechanical drawing understanding. In
+ICML, 2026.
+[9] Aldo Laurentini. The visual hull concept for silhouette-based image understanding. IEEE Transactions
+on Pattern Analysis and Machine Intelligence, 16(2):150–162, 1994.
+[10] Kanghee Lee, Jungi Hong, Sion Lee, Injae Lee, Minseok Kwak, Kwonyoung Ryu, and Jaesik Park.
+SpatialMosaic: A multiview vlm dataset for partial visibility. arXiv preprint arXiv:2512.23365, 2025.
+[11] Jinkai Li, Zhenliang Zhang, Lifeng Fan, and Wei Wang. PureSpace: A benchmark for abstract spatial
+reasoning in vision-language models. In CVPR Findings, pages 1976–1985, 2026.
+[12] Taiting Lu, Runze Liu, Ziwei Dong, Sisong Bei, Jingying Zeng, Mingjia Wang, Zhenghao Li, Kaiyuan
+Lin, Yi-Shan Wu, Yangshoudu Zheng, Hongxing Pan, Kai Zhang, Guoliang Shi, Ling Ma, Yifan Yang,
+Jiaying Lu, Qi He, Sung-Liang Chen, Yi-Chao Chen, Yincheng Jin, and Mahanth Gowda. OmniMech:
+All-in-one multimodal mechanical benchmark for 3d reconstruction. arXiv preprint arXiv:2608.05539,
+2026.
+8
+
+
+[13] Wufei Ma, Haoyu Chen, Guofeng Zhang, Yu-Cheng Chou, Jieneng Chen, Celso M. de Melo, and Alan
+Yuille. 3DSRBench: A comprehensive 3d spatial reasoning benchmark. In ICCV, pages 6924–6934, 2025.
+[14] Daniel Nobrega Medeiros. TACIT benchmark: A programmatic visual reasoning benchmark for generative
+and discriminative models. arXiv preprint arXiv:2603.00206, 2026.
+[15] Ke Niu, Zhuofan Chen, Haiyang Yu, Yuwen Chen, Teng Fu, Mengyang Zhao, Bin Li, and Xiangyang
+Xue. CReFT-CAD: Boosting orthographic projection reasoning for CAD via reinforcement fine-tuning.
+In NeurIPS, pages 92007–92029, 2025.
+[16] Siddharth Patel. PolyComp: A polycube-based benchmark for compositional 3d spatial reasoning in
+multimodal models. arXiv preprint arXiv:2608.14741, 2026.
+[17] Roger N. Shepard and Jacqueline Metzler. Mental rotation of three-dimensional objects. Science, 171
+(3972):701–703, 1971.
+[18] Fei Wang, Xingyu Fu, James Y. Huang, Zekun Li, Qin Liu, Xiaogeng Liu, Mingyu Derek Ma, Nan Xu,
+Wenxuan Zhou, Kai Zhang, Tianyi Lorena Yan, Wenjie Jacky Mo, Hsiang-Hui Liu, Pan Lu, Chunyuan Li,
+Chaowei Xiao, Kai-Wei Chang, Dan Roth, Sheng Zhang, Hoifung Poon, and Muhao Chen. MuirBench:
+A comprehensive benchmark for robust multi-image understanding. In ICLR, 2025.
+[19] Qineng Wang, Baiqiao Yin, Pingyue Zhang, Jianshu Zhang, Kangrui Wang, Zihan Wang, Jieyu Zhang,
+Keshigeyan Chandrasegaran, Han Liu, Ranjay Krishna, Saining Xie, Jiajun Wu, Li Fei-Fei, and Manling
+Li. MindCube: Spatial mental modeling from limited views. arXiv preprint arXiv:2506.21458, 2025.
+[20] Siting Wang, Minnan Pei, Luoyang Sun, Cheng Deng, Yuchen Li, Kun Shao, Zheng Tian, Haifeng Zhang,
+and Jun Wang. SpatialViz-Bench: A cognitively-grounded benchmark for diagnosing spatial visualization
+in mllms. arXiv preprint arXiv:2507.07610, 2025.
+[21] Haotian Xu, Yue Hu, Zhengqiu Zhu, Chen Gao, Ziyou Wang, Junreng Rao, Wenhao Lu, Weishi Li,
+Quanjun Yin, and Yong Li. CityCube: Benchmarking cross-view spatial reasoning on vision-language
+models in urban environments. In ACL, pages 9190–9215, 2026.
+[22] Wenrui Xu, Dalin Lyu, Weihang Wang, Jie Feng, Chen Gao, and Yong Li. Defining and evaluating visual
+language models’ basic spatial abilities: A perspective from psychometrics. In ACL, pages 11571–11590,
+2025.
+[23] Jihan Yang, Shusheng Yang, Anjali W. Gupta, Rilyn Han, Li Fei-Fei, and Saining Xie. Thinking in space:
+How multimodal large language models see, remember, and recall spaces. In CVPR, pages 10632–10643,
+2025.
+[24] Shaoxiong Zhan, Yanlin Lai, Zheng Liu, Hai Lin, Shen Li, Xiaodong Cai, Zijian Lin, Wen Huang, and
+Hai-Tao Zheng. 3ViewSense: Spatial and mental perspective reasoning from orthographic views in
+vision-language models. In ICML, 2026.
+[25] Hantao Zhang, Jinru Sui, Ed Li, Dirk Bergemann, and Zhuoran Yang. MultiView-Bench: A diagnostic
+benchmark for world-centric multi-view integration in vlms. arXiv preprint arXiv:2607.08970, 2026.
+[26] Wenyu Zhang, Wei En Ng, Lixin Ma, Yuwen Wang, Junqi Zhao, Allison Koenecke, Boyang Li, and Lu
+Wang. SPHERE: Unveiling spatial blind spots in vision-language models through hierarchical evaluation.
+In ACL, pages 11591–11609, 2025.
+9
+
+
+Supplementary Material
+A
+Supplementary overview
+This supplement details the coordinate convention, input conditions, evaluation protocol, and validation
+procedure for the 602-item benchmark.
+B
+A benchmark example
+Item mb3-000 is a 3×3×3 workspace containing three connected pieces. Its withheld direction is −X. Under
+the screen convention, screen-right is −Y , screen-up is +Z, and the camera lies on the −X side and looks
+inward along +X. Thus right × up equals the camera side direction: (−Y ) × (+Z) = −X.
+Field
+Value
+Workspace
+3 × 3 × 3
+Pieces
+A, B, C
+Piece sizes
+8, 11, 8 voxels
+Withheld view
+−X
+Screen orientation
+right −Y , up +Z
+Target
+["AAA","CCA","BBB"]
+Table S1. Geometry and target for mb3-000.
+The five shown faces in the text condition are:
+VIEW +X
+(right +Y, up +Z)
+VIEW +Y
+(right -X, up +Z)
+ACC SSS
+CAA SSS
+BCC SSS
+CCC SSS
+BBB SSS
+BBB SSS
+VIEW +Z
+(right +X, up +Y)
+VIEW -Y
+(right +X, up +Z)
+AAC SSS
+AAA SSS
+AAC SSS
+ABB SSS
+AAA SSS
+BBB SSS
+VIEW -Z
+(right -X, up +Y)
+BBB SSS
+BBB SSS
+BBB SSS
+The exact piece shapes are:
+Piece A: (0,0,0) (0,0,1) (0,1,1) (0,2,1)
+(1,0,1) (1,1,1) (1,2,1) (2,0,1)
+Piece B: (0,0,0) (0,1,0) (0,2,0) (1,0,0)
+(1,0,1) (1,1,0) (1,2,0) (2,0,0)
+(2,0,1) (2,1,0) (2,2,0)
+Piece C: (0,0,0) (0,1,0) (1,0,0) (1,1,0)
+(2,0,0) (2,0,1) (2,1,0) (2,1,1)
+The withheld face, written top-to-bottom and left-to-right, is
+["AAA", "CCA", "BBB"]
+A correct Arm-1 response from the evaluation states that rows correspond to z = 2, 1, 0 and columns to
+y = 2, 1, 0, and returns the target above. The same model also solves Arms 2 and 3 on this item; its Arm-4
+response is ["AAA","CAA","BBB"], a one-cell error. Only the final grid is scored.
+The validation certificate binds this item by SHA-256 and records one candidate for each piece, three
+visited placement nodes, and the singleton face set [["AAA","CCA","BBB"]]. This example is included in
+the 602-item benchmark; every model run preceded manuscript disclosure. Future hidden-test evaluations
+should exclude this published example.
+10
+
+
+C
+The four input conditions
+Every condition asks for the same withheld grid and uses the same JSON response contract. Only the
+representation of geometric evidence changes.
+Arm 1: text.
+The five observed grids include the first-hit labels, flush/recessed state, and per-view screen
+axes. Every piece is listed as local voxel coordinates. This is a primary condition in the exact-geometry
+certificate domain.
+Arm 2: separate images.
+The model receives six ordered surface slots followed by two isolated renders
+per piece. The two renders expose all six outer directions but need not reveal interior occupancy uniquely.
+This arm is an uncertified visual diagnostic.
+Arm 3: images with transcription.
+The model receives the complete Arm-2 image sequence plus the
+Arm-1 exact transcription. The exact coordinates place this primary condition inside the certificate domain;
+the images are redundant evidence.
+Arm 4: merged sheet.
+All visual panels are composed into one image. This arm is an uncertified visual
+diagnostic and jointly changes image count and effective panel resolution.
+A separate audit of generated piece renders finds a same-size rearrangement with the same two-render
+appearance for 26.2% of tested pieces. This piece-level lower bound leaves item-level target ambiguity
+unresolved: the five observed faces may disambiguate individual pieces. Certifying targets from rendered
+evidence requires an additional item-level analysis.
+Rendered-input quality-control audit.
+The 48 audited items cross all eight workspace sizes with all
+six held-out directions, one item per size–direction cell. Three raters independently see the Arm-2 rendered
+evidence, requested direction and orientation convention, and ground-truth grid. They answer four categorical
+questions: whether the ground truth is consistent with the pieces, whether the orientation is clear, whether
+symbols are readable, and whether another answer could reasonably fit. All three answer yes to the first three
+and no to the fourth for every item. Thus 48/48 items pass unanimously, with no reported error, ambiguity,
+missing rating, or disagreement. Raw pairwise and three-way agreement is 100%. For each question separately,
+all ratings occupy one category, so the chance-agreement denominator is zero and Cohen’s and Fleiss’ kappa
+are undefined. This ground-truth-visible audit assesses rendering quality; blinded human performance and
+pixel-level uniqueness require separate evaluation.
+Across the 602 benchmark items, 14,677 of 27,794 target cells (52.8%) are directly recoverable from an
+empty target ray or a voxel exposed in another observed view; 13,117 cells (47.2%) are hard under this
+definition. Only 17 items have no hard cells. The hard-cell fraction grows from 7.9% at n = 3 to 57.4% at
+n = 10. A per-item majority-label baseline obtains 43.5% mean cell accuracy, and a correctly target-oriented
+opposite-view baseline obtains 21.2%; neither produces an exact answer on any of the 602 items.
+D
+Evaluation estimands
+Let ymair ∈{0, 1} indicate an exact answer from model m, arm a, item i, and repetition r. Let cmair ∈[0, 1]
+be cell accuracy, with cmair = 0 for an attempted but unparseable response. For the common complete-case
+panel, N = 552 and R = 3, and the primary estimators are
+bpma = 1
+N
+N
+X
+i=1
+1
+R
+R
+X
+r=1
+ymair,
+bcma = 1
+N
+N
+X
+i=1
+1
+R
+R
+X
+r=1
+cmair.
+(S1)
+All 36 model–arm–repetition records are observed on these 552 items. A secondary scheduled-run endpoint
+uses all 602 items and assigns zero to malformed, empty, truncated, and missing scheduled responses. The
+ledger preserves these statuses explicitly, allowing response coverage to be examined alongside accuracy.
+11
+
+
+Missing entries may correspond to unsent requests or infrastructure failures; their cause remains unresolved
+in the archived logs.
+For confidence intervals, define ¯ymai = R−1 P
+r ymair. We use a deterministic percentile bootstrap with
+10,000 resamples of the 552 item means. Arm contrasts resample paired item differences. Two-sided exact
+sign tests drop ties, and Holm correction covers the nine primary model-by-question comparisons.
+For reliability, S@3
+ma = {i : maxr ymair = 1} contains items solved at least once, and S3
+ma = {i : minr ymair =
+1} contains items solved in all three attempts. These sets require a status row for every scheduled key,
+including an explicit zero-valued row when the scheduled-run response is missing.
+E
+Additional evaluation results
+The three-model design contains 21,672 scheduled evaluation keys. The public ledger has one row for every
+key: 21,608 observed responses and 64 explicit missing Opus records (4 text, 54 images, 6 image+text, and 0
+sheet). Scores in the primary analysis use the common 552-item panel on which all 36 model–arm–repetition
+records are observed.
+Model
+Metric Text† Images Image+text† Sheet
+Gemini 3.7 Exact
+77.7
+22.4
+79.8
+11.9
+Cell
+96.8
+88.2
+97.2
+82.3
+GPT-5.5
+Exact
+33.6
+13.5
+33.2
+6.8
+Cell
+85.5
+75.2
+84.6
+59.6
+Opus 4.8
+Exact
+85.6
+22.4
+85.4
+11.4
+Cell
+98.0
+85.3
+98.0
+58.6
+Table S2. Primary common complete-case exact-grid and cell accuracy (%) on N = 552. †Exact-geometry conditions.
+Model
+Text −images Image+text −images Images −sheet
+Gemini 3.7
+55.3
+57.4
+10.5
+GPT-5.5
+20.2
+19.7
+6.7
+Opus 4.8
+63.2
+63.0
+11.1
+Table S3. Primary paired-condition exact-accuracy differences (percentage points) on the common complete-case
+panel.
+Model
+Text
+Images Image+text
+Sheet
+Gemini 3.7 78.2 / 96.8 21.0 / 88.2
+80.2 / 97.1 11.0 / 82.1
+GPT-5.5
+32.8 / 85.4 12.3 / 75.2
+32.4 / 84.6
+6.2 / 59.7
+Opus 4.8
+85.5 / 97.7 20.8 / 82.8
+85.4 / 97.8 10.4 / 59.5
+Table S4. Secondary scheduled-run exact / cell accuracy (%) on N = 602. Each model–arm denominator is 1,806; 64
+missing Opus records receive zero.
+On the common panel, image+text pass@3 / pass3 is 90.9/67.9 for Gemini, 45.5/22.5 for GPT-5.5, and
+94.4/73.2 for Opus. Their combined-only solved counts are 25, 28, and 13; 19 items are never solved in
+image+text by any included model. The main paper reports paired confidence intervals for the representation
+contrasts.
+F
+Validation and reproducibility
+For exact piece geometry, the validator enumerates proper rotations and in-bounds translations. Candidate
+filters use empty rays, required label–ray intersections, and the nearest boundary voxel. These filters remove
+12
+
+
+only impossible placements. The validator then enumerates every remaining placement combination, prunes
+overlaps, exactly reprojects the five observed faces, and requires every surviving assembly to produce the
+same withheld target. It also requires the planted assembly to survive the filters and reproduce the stored
+answer, establishing existence.
+Each JSONL certificate stores an algorithm version, item SHA-256, identity fields, candidate counts,
+Cartesian search size, visited-node count, the set of reachable target faces, and status flags. The verification
+program independently reconstructs candidates and projections from the dataset.
+The candidate filters preserve legal assemblies, exact reprojection removes tuples that disagree with the
+supplied evidence, and the planted-assembly check keeps the consistent set nonempty. Together, these checks
+establish target uniqueness under the exact-geometry conditions.
+All 602 benchmark items pass the target-uniqueness check. Of these, 550 items have singleton candidate
+domains and 52 require multi-candidate search. The largest Cartesian product is 42 and the largest overlap-
+pruned audit visits 31 nodes. Every record stores the item hash, identity fields, candidate counts, search size,
+node count, and singleton target face set.
+The self-contained verification program reproduces the held-out target for all 602 items. On a 16-core
+Apple M4 Max with 64 GiB RAM, one warm-cache end-to-end run takes 110 seconds (0.183 seconds/item)
+with 103 MiB peak memory.
+G
+Evaluation records and data access
+Scoring uses each model’s final parsed grid. Raw replies and free-text rationales remain private. The public
+evaluation ledger contains one row per evaluation key with the model and endpoint, arm, item, repetition,
+prompt hash, request status, stop reason, final parsed grid, parse status, exact and cell scores, effort and
+token metadata, latency, and timestamp.
+The reproducibility materials include the 602-item manifest, exact prompts, image filename lists, answers,
+validation certificates and verification code, shortcut records, the sanitized ledger, and table-generation
+outputs. The model-facing image archive contains the input panels, component renders, and merged sheets.
+File-level SHA-256 hashes support verification of the dataset and evaluation artifacts.
+Asset provenance and distribution.
+The benchmark’s voxel assemblies, component shapes, and rendered
+task panels are generated procedurally for this study. The accompanying repository distributes benchmark
+data, rendered images, documentation, and validation code under the Creative Commons Attribution-
+NonCommercial 4.0 license (CC BY-NC 4.0). Model access remains subject to each provider’s terms.
+Supplementary References
+[S1] T. Bray. The JavaScript Object Notation (JSON) Data Interchange Format. RFC 8259, Internet
+Engineering Task Force, 2017.
+[S2] X. Fu, Y. Hu, B. Li, Y. Feng, H. Wang, X. Lin, D. Roth, N. A. Smith, W.-C. Ma, and R. Krishna.
+BLINK: Multimodal large language models can see but not perceive. In ECCV, pages 148–166, 2024.
+[S3] F. Wang, X. Fu, J. Y. Huang, Z. Li, Q. Liu, X. Liu, M. D. Ma, N. Xu, W. Zhou, K. Zhang, T. L. Yan,
+W. J. Mo, H.-H. Liu, P. Lu, C. Li, C. Xiao, K.-W. Chang, D. Roth, S. Zhang, H. Poon, and M. Chen.
+MuirBench: A comprehensive benchmark for robust multi-image understanding. In ICLR, 2025.
+13

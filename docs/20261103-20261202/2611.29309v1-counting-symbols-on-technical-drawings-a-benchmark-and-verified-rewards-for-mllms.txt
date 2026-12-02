@@ -1,0 +1,1865 @@
+Counting Symbols on Technical Drawings: A Benchmark and Verified Rewards
+for MLLMs
+Junxian Li1*, Ruixuan Yang2∗, Zhenhua Xu3
+1Shanghai Jiao Tong University, 2Xi’an Jiaotong University, 3Zhejiang University
+Corresponding to:
+lijunxian0531@sjtu.edu.cn
+Abstract
+Today’s MLLMs can count objects in natural images. How-
+ever, when asking them how many bolt holes appear in
+a mechanical drawing or how many nitrogen atoms are
+in a chemical structure, they often struggle. Counting in
+technical drawings remains challenging, as objects can be
+small, densely packed, or even implied by drawing con-
+ventions.
+To study this problem, we introduce Count-
+DrawBench, a benchmark including floor plans, electri-
+cal schematics, mechanical drawings, and molecular struc-
+tures, with 1,574 counting questions and instance-level an-
+notations where available. Besides evaluation, we intro-
+duce Code-Verified RL, a reinforcement learning frame-
+work that teaches MLLMs to count with executable feed-
+back. Our method combines three complementary rewards:
+a count reward that checks the final answer, an instance-
+matching reward that verifies object locations, and a zoom-
+based reward that checks counting consistency across lo-
+cal image regions. All three are integrated into a unified
+GRPO objective. Extensive experiments reveal that even
+leading MLLMs struggle on CountDrawBench, with the
+best evaluated model achieving only 59.3% accuracy. Our
+method improves Qwen3.5-9B from 49.3% to 54.3% accu-
+racy, outperforming all evaluated open-source baselines.
+These results establish CountDrawBench as a challenging
+testbed for technical drawing understanding and demon-
+strate the value of code-verified rewards in these tasks.
+Code and data will be released upon acceptance.
+1. Introduction
+Counting is a basic visual task for multi-modal large lan-
+guage models (MLLMs), which refers to determine how
+many instances are in the images. Previous works [4, 22,
+29] have explored this area in natural images and propose
+insightful evaluation artifacts. However, when extending
+to another existing important domain, counting in technical
+*These authors contributed equally.
+Q: How many capacitor symbols 
+are visible?
+A (LlaVA-OneVision-1.5): 3
+B (DeepEyes-7B): 2
+top left, bottom left
+Ground Truth: 2, middle, right
+Q: Determine the number of beds
+that are visible.
+A (Claude-Opus-5-no-thinking): 0
+B (InternVL3.5-8B): 4
+top left, bottom left (1), bottom 
+center, top right
+Ground Truth: 4, top left, bottom 
+left (2), bottom center
+Figure 1. Some real cases of counting in technical drawings and
+motivation of our method. Even advanced MLLMs can fail in
+these tasks, and some MLLMs can provide the correct final num-
+ber with wrong location of each instance.
+drawings, we find it still largely underexplored, depicted in
+Figure 1. A door in a floor plan may appear as a short arc,
+circuit symbols can be small and visually similar, and car-
+bon atoms in molecular structures are often implied by line
+endpoints. An MLLM must understand these drawing con-
+ventions, locate each target instance, and keep an accurate
+total across a dense image. These skills matter in engineer-
+ing and scientific workflows, where counting is often a key
+step in later inspection and analysis.
+Recent work has started to evaluate such topics. AECV-
+Bench studies counting and drawing QA on architectural
+plans [13], BlueprintSymVL evaluates symbol recognition
+in engineering blueprints [27]. These efforts establish use-
+ful domain-specific testbeds. Based on these efforts, we
+argue that a common counting benchmark across different
+technical drawing types is needed, with instance-level ref-
+erences that support both evaluation and training.
+To this end, we introduce CountDrawBench, a bench-
+mark for counting objects in technical drawings. It contains
+1,574 question-answer pairs from 707 images across six
+subsets collected from five source collections. The bench-
+1
+arXiv:2611.29309v1  [cs.CV]  22 Nov 2026
+
+
+mark covers floor plans, circuit diagrams, mechanical draw-
+ings, and molecular structures. Instance bounding boxes
+are available for 722 questions. We construct the references
+from existing instance annotations, molecular graphs parsed
+with RDKit, and counts verified by four independent anno-
+tators for mechanical drawings. This design supports count-
+ing evaluation across different technical images.
+A key observation. As illustrated in Figure 1, in count-only
+evaluations, a correct answer may conceal incorrect visual
+grounding. As shown in Fig. 1, an MLLM can miss a target
+instance while counting an unrelated symbol, yet still return
+the correct total. This ambiguity is particularly important in
+technical drawings, where visually similar symbols often
+appear close together. It motivates evaluating not only how
+many objects are found, but also which objects are counted.
+Regarding the observation, we propose Code-Verified
+RL, a reinforcement learning framework that uses exe-
+cutable references to provide these training signals. Given a
+drawing and a counting question, the policy predicts the to-
+tal count and, when reference boxes are available, a box for
+each predicted instance. A code interpreter checks the pre-
+dicted count and evaluates one-to-one instance correspon-
+dence through bounding-box matching. We further intro-
+duce a local zoom recounting signal, which compares the
+full-image prediction with the sum of counts from four im-
+age tiles. These three signals are combined into a single
+GRPO objective [24], providing feedback on count accu-
+racy, instance localization, and local visual consistency.
+We train our model on the training set, CountDraw-7K,
+extended from our pipeline and conduct extensive exper-
+iments on CountDrawBench. Starting from Qwen3.5-9B,
+Code-Verified RL improves overall exact-count accuracy
+from 49.3% to 54.3%, outperforming the supervised fine-
+tuning baseline. We also evaluate the trained model on FSC-
+147 and CARPK to examine its transfer to natural-image
+counting.
+Our contributions are summarized as follows:
+• A benchmark for technical drawing counting. We in-
+troduce CountDrawBench, covering six subsets across floor
+plans, circuit diagrams, mechanical drawings, and molecu-
+lar structures, with 1,574 QA pairs and instance-level anno-
+tations for 722 questions.
+• Executable references for counting and localization.
+We establish a reference construction pipeline using ex-
+isting instance annotations, molecular graph parsing, and
+independent human annotations. These references support
+both count evaluation and instance-level verification.
+• Code-Verified RL for MLLM counting. We develop a
+unified training objective combining executable count veri-
+fication, one-to-one instance matching, and local zoom re-
+counting. Experiments show consistent improvements over
+the Qwen3.5-9B baseline on technical drawing counting.
+2 Benchmark
+Natural
+Images
+Architecture
+Plans
+Engineering
+Blueprints
+Electrical
+Schematics
+Mechanical
+Drawings
+Molecular
+Structures
+CountBench [22]
+✓
+PixMo-Count [4]
+✓
+CountQA [29]
+✓
+FSC-147 [23]
+✓
+AECV-Bench [13]
+✓
+BlueprintSymVL [27]
+✓
+CountDrawBench (Ours)
+✓
+✓
+✓
+✓
+Table 1.
+Domain coverage of representative visual counting
+benchmarks.
+CountDrawBench extends counting evaluation to
+multiple technical drawing domains.
+2. Related Work
+Object Counting and Technical Diagram Understand-
+ing. It has been explored to estimate object totals on natural
+images via density regression or exemplar matching. Fa-
+mous benchmarks like CountBench [22], PixMo-Count [4],
+and CountQA [29] provide natural-image counting bench-
+marks and point-grounded data.
+Counting on technical
+images, instead, depends on drafting conventions, symbol
+geometry, and structural semantics. Some representative
+tasks are symbol spotting in floor plans and schematics,
+construction and mechanical drawing QA, chemical struc-
+ture recognition, and document layout analysis. Regard-
+ing related works on this topic, AECV-Bench [13] and
+BlueprintSymVL [27] test symbol counting on engineering
+blueprints. DRAGON [11] tests whether models localize
+evidence boxes on diagrams given the gold answer. Dif-
+ferent from prior work, our benchmark unifies these tech-
+nical families: floor plans, electrical schematics, mechan-
+ical drawings and chemical structures with RDKit-derived
+structural counts, into one benchmark with instance annota-
+tions or structure-derived count references. Table 1 directly
+shows the differences.
+Policy Optimization for Visual Perception. Several pre-
+vious works [21, 25, 30] combine RL-based policy opti-
+mization methods such as GRPO [32] and visual localiza-
+tion with box-IoU rewards. Methods like ZoomEye [26]
+and DeepEyes [35] further apply visual tool calling to help
+perception tasks.
+More recent works apply a new tech-
+nique: On-policy self-distillation (OPSD), which instead
+aligns teacher and student token distributions along student
+rollouts under asymmetric visual inputs. Vision-OPD [34]
+supervises a full-image policy with crop-conditioned pre-
+dictions, and LT-OPD [18] distills full-vision teacher distri-
+butions under extreme visual-token reduction.
+Tool-Augmented Vision and Code-Verified Rewards. Vi-
+sual search and programmatic frameworks equip MLLMs
+with
+guided
+cropping
+and
+Python
+execution,
+while
+RL-trained agents invoke zoom-in actions or image-
+manipulation code during reasoning.
+CodeV [9] shows
+that a correct final answer can mask unfaithful tool calls
+on irrelevant regions, and combines outcome rewards with
+2
+
+
+VLM-judged process rewards over intermediate tool out-
+puts. Inspired by prior work, we execute a code interpreter
+to check the count, measure bounding-box IoU, and com-
+pare the full-image answer to a zoomed-crop answer within
+one GRPO objective.
+3. CountDrawBench
+CountDrawBench evaluates how well a model can count a
+target named in a question about a technical drawing. We
+select these representative dimensions: floor and door plans,
+circuit diagrams, mechanical drawings, and molecular dia-
+grams, and then build the benchmark. Details can be found
+in Figure 2. These images use different drawing conven-
+tions to represent objects and structures. A door may ap-
+pear as a short arc, while a carbon atom may be implied by
+a line endpoint. The task therefore calls for both reading the
+drawing and keeping track of repeated instances.
+Each example contains an image, an English counting
+question, and a nonnegative integer answer. The question
+specifies the target, such as a capacitor symbol, a bedroom
+door, an orthographic view, or a nitrogen atom. Where in-
+stance annotations are available, we also retain bounding
+boxes for the queried category. These boxes support train-
+ing and allow us to assess the visual evidence behind a pre-
+dicted count.
+3.1. Data sources and construction
+We assemble 1,574 question-answer pairs from five source
+collections, with SESYD [5] contributing both floorplans
+and circuit diagrams. Figure 2 summarizes the six source
+subsets. The labels come from three routes: existing in-
+stance annotations, reference molecular structures, and me-
+chanical counting questions.
+Counts from instance annotations.
+SESYD [5] and
+FloorPlanCAD [6] (Floor-CAD) provide labeled symbol in-
+stances. For each selected category, we count its instances
+and retain their boxes. In SESYD, shape variants of the
+same symbol are grouped under a common name, so the
+question refers to a category such as doors or capacitors.
+CubiCasa5K [12] (Door) supplies room-related door cate-
+gories, such as bedroom doors and kitchen doors. We pre-
+serve these category definitions and count the correspond-
+ing annotations.
+Counts from molecular structures. We use the molecu-
+lar images and reference structures in the ChemOCR data
+associated with ChemVLM [17]. Each reference structure
+gives a molecular graph from which we derive counts for
+eight atom types, rings, aromatic rings, and double bonds.
+The question asks about one of these targets in the paired
+image. Zero-count examples are retained so that the col-
+lection also tests whether a requested atom or structure is
+absent. The reference graph accounts for atoms implied by
+the drawing convention, including unlabeled carbon atoms.
+We use “Molecule” to represent this subset.
+Counts in mechanical drawings.
+We first collect the
+counting questions in MechVQA [14]. To extend this sub-
+set, we conduct a human labeling process of objects in the
+images. Four graduate students are recruited to do this job.
+A target is retained when it appears in at least three peo-
+ple’s labeling results. We keep a count directly when at
+least three passes give the same number. This yields the
+full generated questions: a set including original data with
+ground truth counts and extended data with human-labeled
+object counts. We keep the label origin and agreement level
+for each question. We use “Mech” to represent this subset.
+3.2. Dataset coverage
+We first reduce the share of questions with counts from one
+to five. Within each source collection, we cap their number
+at three times the number of questions (much more than 3x
+originally) with counts of six or more. Zero-count questions
+are kept separately. After this process, CountDrawBench is
+built successfully. This benchmark set contains 108 zero-
+count questions, 944 questions with answers from one to
+five, and 522 with answers above five. Test counts range
+from zero to 76. Bounding boxes are available for 722 test
+questions. Together, the integer labels and instance boxes
+support evaluating both count accuracy and localization.
+3.3. Evaluation
+We use exact count accuracy as the primary metric and re-
+port mean absolute error (MAE) to show the size of count-
+ing errors. The higher count accuracy and the lower MAE
+represents better performances. We also report results by
+source collection and count range.
+Responses without a
+valid integer answer count as incorrect. We report their rate
+and use zero for their count-error calculation. Addition-
+ally, we report mIoU on the 722 questions whose bound-
+ing boxes are available, to show localization capabilities of
+models. The mIoU scores are per-question averaged, and
+missing or invalid predicted bounding boxes are assigned
+an IoU of zero.
+4. Our Method: Code-Verified RL
+Counting in a technical drawing requires identifying the tar-
+get instances and keeping track of their total. These two op-
+erations can fail in ways that conceal each other: omitting
+one door and including one unrelated symbol leaves the fi-
+nal count unchanged. Drawing conventions add a second
+challenge. A short arc can denote a door, while a line end-
+point can denote an unlabeled carbon atom. To solve this
+problem, we extend the pipeline in Section 3 and construct
+a training set. The training labels provide complementary
+ways to supervise these decisions: integer answers specify
+3
+
+
+Multi-source Data
+Reference 
+Construction
+Unified QA & 
+Balancing
+Benchmark & Evaluation
+Instance Annotations
+Molecule References
+Reference SMILES
+Mechanical QA
+Counting Objects
+Boxes + category labels 
+RDKit 
+parsing
+Graph-based 
+counts
+ 
+ 
+Atoms,
+Rings, Bonds, …
+Category 
+filtering
+Counting 
+instances & 
+retain boxes
+Ref Number:
+3 instances
+Four 
+independent 
+annotators
+Agreement:
+(≥3)
+4
+4
+3
+4
+4
+Unified Counting QA
+Q: How many [target] symbols?
+A: [target number]
+(Image, Question, Count),
+Boxes when available
+Count Balancing
+0: important capability, retain
+1-5: easier, reduce these types
+>5: harder, retain
+CountDrawBench
+707
+Test Images
+1,574
+QA pairs
+722
+With Boxes
+Floor-
+CAD
+Door
+Molecule
+Mech
+SESYD
+FloorPlans
+144
+ 
+Images,
+ 
+ 
+339
+ 
+QA
+SESYD
+Circular
+94
+ 
+Images,
+ 
+ 
+183
+ 
+QA
+51 Images, 
+100 QA
+77 Images, 
+100 QA
+126 Images, 
+272 QA
+215 Images, 
+580 QA
+Metrics: Exact Acc, MAE
+Figure 2. Overview of CountDrawBench and our proposed pipeline. The whole process contains four steps: source data selection, reference
+construction, unified QA construction& question balancing and evaluation.
+Training Set
+CountDraw-7K
+(I, q, s)
+Floor
+Circuit
+Molecule
+Mech
+How many 
+targets?
+Policy Rollout
+(I, q, s)
+Qwen3.5-9B
+Count Ni=6, Boxes={…}
+…
+Count Ni=5, Boxes={…}
+Count Ni=6, Boxes={…}
+Code-Verified Rewards
+Executable Count
+Instance Matching
+(Hungarian + IoU)
+2x2 Zoom Recount
+𝑅!"#$ = 1 −ℎ
+2 𝑅%&' + ℎ
+2 𝑅!()
+𝑅* = 𝑅!"#$ + 𝜆+𝑅,((- −𝜆.
+𝑇*
+1000
+GRPO update
+R!
+R"
+… R#
+A! = R! −mean
+std
+Update
+Policy
+Figure 3. Our Training Pipeline. The code-verified RL is trained
+on newly constructed data, with rewards from executable counting,
+instance matching and zoom recounting.
+cardinality, instance boxes specify spatial correspondence,
+and molecular structures specify counts.
+We use these references to train an MLLM policy
+through Code-Verified RL. As shown in Figure 3, the pol-
+icy generates an answer, and executable checks assign re-
+wards to its count and, where annotated, its instance boxes.
+A local recount supplies an additional comparison at a finer
+visual scale. Group-relative optimization then increases the
+probability of responses with stronger combined evidence.
+4.1. Training Data Construction
+We extend the data creation pipeline described in Section 3
+and create a larger training set, CountDraw-7K, for our
+policy optimization process. We have carefully checked the
+training set and the benchmark to avoid any data leakage or
+image overlap. Each piece of data in CountDraw-7K also
+contains normal VQA pairs. The distributions are: Floor-
+CAD 1,823; SESYD 2,155; Mech 1,449; Molecule 1,154
+and Door 419. We apply all our training based on it.
+4.2. Counting with executable references
+Let a training example be (I, q, s), where I is an image, q is
+the counting target, and s contains the reference annotations
+described in Section 3. The reference count N ∗is
+N ∗= v(s, q),
+D = max(N ∗, 1),
+(1)
+where D is a factor for calculating reward. For molecu-
+lar questions, v parses the reference SMILES with RDKit
+and executes the query for the requested atom type, rings,
+aromatic rings, or double bonds. Carbon counts therefore
+include atoms implied by skeletal notation. For the other
+sources, v reads the integer label obtained from instance an-
+notations or mechanical counting questions. This connects
+the benchmark’s label construction to the training feedback.
+Given (I, q), the policy produces a response yi whose fi-
+nal answer is a nonnegative integer Ni. For questions with
+compatible reference boxes, we also request one box per
+counted instance. The boxes use coordinates normalized to
+4
+
+
+[0, 1000] on the original image. This representation asso-
+ciates the requested target with explicit locations, a form of
+supervision used in language-conditioned counting [3] and
+grounded multimodal models [16]. The verifier evaluates
+the parsed answer and geometry against the references.
+4.3. Verifying cardinality and instance matching
+We assign the count reward
+Rcnt(Ni, N ∗) =
+
+
+
+
+
+
+
+1,
+Ni = N ∗,
+1
+2 max
+
+0, 1 −|Ni−N∗|
+D
+
+,
+valid Ni̸ = N ∗,
+0,
+otherwise.
+(2)
+Exact answers receive a distinct maximum, while nearby
+counts receive partial credit according to relative error.
+Missing or invalid answers receive zero. The denomina-
+tor accommodates the benchmark’s range of counts and its
+zero-count questions.
+For annotated examples, let Bi = {bj}mi
+j=1 be the pre-
+dicted boxes and B∗= {b∗
+k}m∗
+k=1 the reference boxes.
+We compute a maximum-overlap one-to-one matching M ∗
+with the Hungarian algorithm and use
+M ∗=
+arg max
+M∈M(Bi,B∗)
+X
+(j,k)∈M
+IoU(bj, b∗
+k),
+Rbox =
+P
+(j,k)∈M ∗IoU(bj, b∗
+k)
+max(mi, m∗)
+.
+(3)
+Here M denotes the set of one-to-one matchings.
+Un-
+matched instances contribute zero, so both omissions and
+extra predictions lower the reward. Each parsed box must
+satisfy 0 ≤x1 < x2 ≤1000 and 0 ≤y1 < y2 ≤1000, and
+mi must equal Ni. We set Rbox = 0 for an empty predic-
+tion or a failed count, cardinality, or geometry check. Thus,
+two responses with the same integer can receive different
+rewards according to which instances they identify.
+Let h = 1 when compatible, nonempty reference boxes
+are available and h = 0 otherwise. The reference-based
+reward is
+Rbase =
+
+1 −h
+2
+
+Rcnt + h
+2 Rbox.
+(4)
+On boxed examples, cardinality and correspondence receive
+equal weight. On the remaining examples, the full weight
+goes to cardinality. This keeps the attainable maximum at
+one across the benchmark’s annotation regimes, while using
+the spatial supervision available for architectural plans and
+circuit diagrams. Equation (3) also follows the matched-
+IoU definition used in Section 3, linking training feedback
+to localization evaluation.
+4.4. Recounting at a finer visual scale
+Small repeated symbols motivate examining local regions
+alongside the whole drawing. For each training question,
+we divide the image into a fixed, disjoint 2 × 2 grid and
+resize each tile for the vision encoder. The current policy
+greedily counts the requested target in each tile using a short
+prompt and a budget of 128 tokens. The prompt asks for
+recognizable target instances within that tile. From the four
+parsed tile counts, we form Nzoom = P4
+r=1 nr and assign
+Rzoom = −1
+2
+|Nzoom −Ni|
+D
++ 1
+21[Nzoom = N ∗].
+(5)
+If the main count or any tile count is missing, this compo-
+nent is zero. Tile responses are generated without gradients
+and reused for repeated candidates within the current reward
+batch; they are recomputed as training progresses.
+The local recount supplies a shared estimate against
+which candidate whole-image answers can be compared.
+When all candidates have valid counts and share Nzoom, its
+bonus from reference is constant and cancels during group
+centering. The candidate-dependent signal comes from the
+disagreement term. The separate count reward anchors this
+comparison to N ∗. This gives local visual agreement and
+reference correctness distinct roles in selecting responses.
+For a main response of Ti generated tokens, the complete
+reward is
+Ri = Rbase + λ1Rzoom −λ2
+Ti
+1000,
+(6)
+where λ1, λ2 are hyperparameters, setting to 0.3 and 0.01
+empirically. The token cost (per 1000 tokens) encourages
+concise responses while retaining room for instance enu-
+meration. It applies to the main response, including its gen-
+erated end token.
+4.5. Optimization Objective
+We initialize the policy from Qwen3.5-9B and update all
+parameters on the 7,000 training questions from Section 4.1.
+For each question, we sample K = 8 main responses at
+temperature 1 and compute group-relative advantages [24]:
+¯R = 1
+K
+K
+X
+j=1
+Rj,
+σR =
+sPK
+j=1(Rj −¯R)2
+K −1
+,
+Ai =
+Ri −¯R
+σR + 10−4 .
+(7)
+Each generated token inherits its response’s advantage.
+We adopt the fixed-length loss aggregation introduced by
+Dr.GRPO [20] and retain within-group standard-deviation
+5
+
+
+Table 2. Main Results. We use red to represent the best performance of open-source models, and blue to represent the second best one.
+Model
+Params
+Count accuracy (%) ↑
+MAE ↓
+mIoU ↑
+SESYD
+Floor-CAD
+Door
+Molecule
+Mech
+Overall
+Proprietary MLLMs
+GPT-5.6-sol (effort=medium) [28]
+—
+57.0
+26.0
+41.0
+86.1
+43.5
+54.1
+1.39
+42.51
+Claude-Opus-5 (no-think) [1]
+—
+47.9
+25.0
+34.0
+91.2
+44.7
+51.9
+1.49
+29.01
+Gemini-3.8-Flash [7]
+—
+46.0
+17.0
+39.0
+89.5
+67.8
+59.3
+2.93
+30.22
+Open-weight MLLMs
+Qwen3-VL (Instruct) [2]
+8B
+16.9
+24.0
+28.0
+43.4
+20.7
+24.0
+9.95
+0.08
+Qwen3.5-9B [2]
+9B
+32.8
+12.0
+20.0
+70.3
+65.7
+49.3
+3.37
+8.92
+InternVL3.5-HF [31]
+8B
+13.6
+22.0
+24.0
+58.8
+16.7
+23.8
+14.85
+10.09
+GLM-4.6V-Flash [8]
+9B
+18.8
+30.0
+36.0
+37.9
+20.7
+24.6
+14.73
+0.08
+DeepSeek-V4.1-Flash [32]
+552B
+33.0
+17.0
+28.0
+81.8
+63.1
+51.2
+2.81
+8.33
+Tool-augmented MLLMs
+Qwen3-VL + ZoomEye [26] (EMNLP’25)
+8B
+22.7
+23.0
+24.0
+55.5
+31.0
+31.5
+10.52
+6.04
+DeepEyes [35] (ICLR’26)
+7B
+23.2
+17.0
+22.0
+58.1
+24.7
+29.3
+3.30
+1.09
+Vision-OPD [34] (NeurIPS’26)
+9B
+27.5
+14.0
+23.0
+69.3
+64.9
+47.4
+3.44
+8.33
+Ours
+Qwen3.5 + SFT
+9B
+37.6
+14.0
+21.0
+63.5
+56.4
+46.4
+3.02
+16.48
+CountDraw
+9B
+47.2
+14.0
+23.0
+67.6
+66.8
+54.3
+2.80
+35.83
+scaling. For token context zit = (I, q, yi,<t), write ρit =
+πθ(yit | zit)/πold(yit | zit) and ˜ρit = clip(ρit, 1−ϵ, 1+ϵ).
+We maximize
+J (θ) = E
+"
+1
+KLmax
+K
+X
+i=1
+Ti
+X
+t=1
+(citSit −βdit)
+#
+,
+Sit = min(ρitAi, ˜ρitAi) .
+(8)
+The resulting training signal follows the benchmark’s two
+evaluation axes: correct totals and matched instance evi-
+dence. Source-wise evaluation tests how these decisions
+transfer to held-out drawings with different conventions,
+while count-range evaluation measures how well the policy
+tracks repeated instances as their number grows.
+5. Experiments
+5.1. Experimental Settings
+Models and baselines.
+We apply our method on an ad-
+vanced MLLM, Qwen3.5-9B [2] and compare the trained
+model (CountDraw-9B) against both general MLLMs and
+specialized perception baselines.
+For general MLLMs,
+we choose leading proprietary models including GPT-
+5.6-sol [28], Claude-Opus-5, and Gemini-3.8-Flash, as
+well as open-weight models including Qwen3-VL-8B-
+Instruct, Qwen3.5-9B, InternVL3.5-8B-HF [31], GLM-
+4.6V-Flash [8], and DeepSeek-V4.1-Flash [32]. All propri-
+etary models and DeepSeek-V4.1-Flash are called by API.
+We also compare with zoom-in and fine-grained percep-
+tion methods, including ZoomEye [26] applied to Qwen3-
+VL-8B, the RL-trained agentic model DeepEyes-7B [35],
+and the self-distilled model Vision-OPD-9B [34]. Finally,
+to isolate the effect of our code-verified RL training on
+CountDraw-7k, we include supervised fine-tuning (SFT) on
+the same Qwen3.5-9B backbone as our training baseline.
+Basic settings. During evaluation, models receive the input
+image and question at temperature 0, and the other hyperpa-
+rameters follow a default setting. Thinking mode is disabled
+for all proprietary MLLMs, while GPT-5.6-sol is evaluated
+with medium reasoning effort.
+Datasets and benchmarks. All models are evaluated on
+CountDrawBench, which contains 1,574 questions. Addi-
+tionally, we add two external counting benchmarks: FSC-
+147 and CARPK, to show whether our trained CountDraw-
+9B can be generalized to counting tasks in other domains.
+Evaluation metrics. The evaluation metrics are listed in
+Section 3.3. All evaluated models follow the same metrics.
+6
+
+
+Table 3. Performance across count ranges. We have four groups: 0 instances, 1-5 instances, 6-10 and 11+ instances. We use red to
+represent the best performance of open-source models, and blue to represent the second best one.
+CountDrawBench
+0 instances
+1–5 instances
+6–10 instances
+11+ instances
+Model / setting
+Acc. (%) ↑
+MAE ↓
+Acc. (%) ↑
+MAE ↓
+Acc. (%) ↑
+MAE ↓
+Acc. (%) ↑
+MAE ↓
+Baseline models
+Gemini-3.8-Flash [7]
+91.7
+2.23
+57.8
+1.86
+51.8
+4.62
+61.8
+5.70
+Qwen3.5-9B [2]
+88.0
+3.31
+48.5
+2.75
+37.5
+3.80
+52.2
+5.81
+DeepSeek-V4.1-Flash [32]
+90.7
+2.28
+51.9
+2.05
+36.0
+3.37
+52.2
+5.93
+Vision-OPD-9B [34]
+87.0
+3.56
+45.7
+3.18
+37.8
+2.83
+50.5
+5.74
+Ours
+CountDraw-9B
+88.9
+1.77
+51.8
+2.65
+49.4
+2.19
+55.9
+5.25
+5.2. Main Results
+Table 2 presents the overall performance on CountDraw-
+Bench. We highlight these key observations:
+First, counting in technical drawings remains challeng-
+ing for current MLLMs, particularly open-source models.
+Even strong models such as Qwen3.5-9B and DeepSeek-
+V4.1-Flash achieve only 49.3% and 51.2% accuracy, re-
+spectively. Proprietary models also show considerable room
+for improvement, with the best accuracy reaching 59.3%.
+Additionally, model performances are inconsistent across
+sub-tasks. Sub-tasks like Floor-CAD and Door are much
+harder, as all models perform not so well. Many MLLMs
+achieve only a 10%-20% accuracy.
+More notably, our CountDraw-9B achieves 54.3% accu-
+racy, improving its Qwen3.5-9B backbone by 5 percentage
+points and outperforming all evaluated open-source base-
+lines. It also reduces MAE from 3.37 to 2.80. The model
+even outperforms DeepSeek-V4.1-Flash, an MLLM with a
+huge amount of parameters, in cases with 6+ instances.
+Besides accuracy, we observe a larger improvement in
+instance localization.
+CountDraw increases mIoU from
+8.92 to 35.83, alongside a 5.0-point gain in counting ac-
+curacy. This suggests that the benefit extends beyond pre-
+dicting the correct total: the model also becomes better at
+identifying the corresponding instances. The result supports
+our motivation that count correctness and visual grounding
+should be considered together.
+5.3. Count-Level Results
+Performance across different count ranges.
+Table 3
+presents the results across four count ranges. We find that
+a clear challenge emerges when the target count increases
+to 6-10. Even Gemini-3.8-Flash achieves only 51.8% ac-
+curacy on 6-10, while open-source baselines remain be-
+low 38%. Our CountDraw-9B achieves 49.4% accuracy in
+this range, improving upon its backbone by 11.9 percent-
+age points and reducing MAE from 3.80 to 2.19. The gains
+Table 4. Ablation study of the IoU and zoom-consistency rewards
+on CountDrawBench. We bold the best scores.
+Method
+Acc. (%) ↑
+MAE ↓
+Full Code-Verified RL
+54.3
+2.80
+w/o Rbox
+52.4
+3.03
+w/o Rzoom
+50.3
+2.80
+also extend to larger counts (11+), where CountDraw-9B
+achieves the best accuracy (55.9%) and lowest MAE (5.25)
+among open-source models. On zero-count questions, our
+model further achieves the lowest MAE of 1.77 across all
+evaluated models. These results show that CountDraw-9B
+improves counting across different count ranges, with par-
+ticularly strong gains on challenging counting questions.
+Performance when changing targets. We pair questions
+about different targets with unequal reference counts in
+the same image, yielding 94 pairs across 86 images from
+CountDrawBench. CountDraw-9B preserves the reference
+count order on 77.7% of pairs, compared with 63.8% for
+Qwen3.5-9B (Figure 4). CountDraw answers both ques-
+tions correctly on 19.1% of pairs, and Gemini-3.8-Flash
+leads on this metric at 28.7%.
+5.4. Ablation Study
+Table 4 summarizes the reward ablations. Removing Rbox
+reduces counting accuracy from 54.3% to 52.4%, while re-
+moving Rzoom leads to a larger drop to 50.3%. The full
+method also achieves an MAE of 2.80, tied with the variant
+w/o Rzoom. These results demonstrate that both rewards
+contribute to counting performance.
+5.5. Case Studies
+Figure 5 shows two examples from mechanical draw-
+ings and electrical schematics.
+In the mechanical draw-
+ing, Qwen3.5-9B counts more circular holes than truth,
+while DeepSeek-V4.1-Flash misses one. In the electrical
+7
+
+
+Table 5. Results on two external counting benchmarks: FSC-147 and CARPK. Following the original settings, we also report RMSE
+besides MAE. Red and blue indicate the best and second-best performance among open-source models, respectively.
+Model
+Params
+FSC-147
+CARPK
+Acc. (%) ↑
+MAE ↓
+RMSE ↓
+Acc. (%) ↑
+MAE ↓
+RMSE ↓
+Proprietary MLLMs
+Gemini-3.8-Flash [7]
+—
+35.4
+16.15
+134.47
+4.5
+21.29
+25.03
+Open-weight MLLMs
+Qwen3-VL (Instruct) [2]
+8B
+7.9
+43.90
+153.16
+0.9
+32.55
+42.23
+Qwen3.5-9B [2]
+9B
+15.0
+27.11
+144.02
+2.6
+19.51
+26.40
+InternVL3.5-HF [31]
+8B
+13.8
+23.49
+134.61
+2.8
+20.57
+23.05
+GLM-4.6V-Flash [8]
+9B
+6.1
+51.23
+157.28
+0.9
+92.81
+102.38
+DeepSeek-V4.1-Flash [32]
+552B
+22.2
+21.00
+139.75
+8.3
+7.89
+11.04
+Tool-augmented MLLMs
+Qwen3-VL + ZoomEye [26]
+8B
+7.4
+35.36
+147.19
+1.2
+33.96
+41.09
+DeepEyes [35]
+7B
+8.2
+33.83
+144.00
+1.3
+26.86
+31.89
+Vision-OPD [34]
+9B
+12.4
+31.19
+144.43
+2.2
+30.21
+41.88
+Ours
+CountDraw
+9B
+16.8
+19.51
+130.46
+5.6
+12.00
+16.41
+Gemini-3.8-Flash
+DeepSeek-V4.1-Flash
+Qwen3.5-9B
+Vision-OPD-9B
+CountDraw
+28.7%
+19.1%
+13.8%
+11.7%
+19.1%
+Both counts correct
+0
+20
+40
+60
+80
+100
+Accuracy (%)
+Gemini-3.8-Flash
+DeepSeek-V4.1-Flash
+Qwen3.5-9B
+Vision-OPD-9B
+CountDraw
+71.3%
+68.1%
+63.8%
+59.6%
+77.7%
+Correct count ordering
+Figure 4.
+Exact-count and relative-order accuracy for pairs of
+questions about different targets in the same image.
+schematic, both Qwen3.5-9B and Vision-OPD-9B incor-
+rectly predict four resistors. CountDraw gives the correct
+count in both cases, with its predicted locations matching
+the reference targets. These examples further show that our
+method improves both counting accuracy and the ability to
+identify the correct objects in technical drawings.
+5.6. Evaluation on External Counting Benchmarks
+We further evaluate CountDraw on two established count-
+ing benchmarks, FSC-147 [23] and CARPK [10], to exam-
+ine its generalization to other domains. FSC-147 covers
+diverse object categories and dense scenes, while CARPK
+Reference targets
+Diameter detail
+⌀28
+⌀20
+Mechanical drawing (MechVQA)
+How many circular holes have
+a diameter of 28?
+Ground truth 3
+Qwen3.5-9B
+4
+×
+DeepSeek-V4.1-Flash
+2
+×
+CountDraw (Ours)
+3
+✓
+Electrical schematic (SESYD)
+What is the total number of
+resistor symbols shown in the image?
+Ground truth 3
+Qwen3.5-9B
+4
+×
+Vision-OPD-9B
+4
+×
+CountDraw (Ours)
+3
+✓
+CountDraw predictions
+Resistor details
+Reference targets
+CountDraw predictions
+Figure 5. Case studies comparing CountDraw-9B with other base-
+lines. CountDraw can provide the correct answer and give the
+correct localization (like top, bottom, bottom right).
+focuses on counting vehicles in aerial images.
+Table 5
+suggests that both benchmarks remain challenging. Even
+DeepSeek-V4.1-Flash achieves a low exact-count accuracy.
+Despite
+being
+trained
+on
+technical
+drawings,
+CountDraw-9B shows transfer to both datasets.
+Com-
+pared with its Qwen3.5-9B backbone, it reduces MAE
+by 28.0% on FSC-147 and 38.5% on CARPK, while also
+improving accuracy.
+CountDraw-9B also achieves the
+lowest MAE (19.51) and RMSE (130.46) among the eval-
+uated open-source MLLMs on FSC-147. It is comparable
+to or better than the DeepSeek model with 552 billion
+parameters. These results show that the counting ability
+from technical drawings may generalize to natural images.
+8
+
+
+6. Conclusion
+In this paper, we study the challenging task of counting
+objects in technical drawings. We introduce CountDraw-
+Bench, a benchmark covering architectural plans, electri-
+cal schematics, mechanical drawings, and molecular struc-
+tures. To improve counting performance, we further pro-
+pose Code-Verified RL, which combines count verification,
+instance matching, and local zoom recounting to provide re-
+liable training feedback. Extensive experiments show that
+current MLLMs still struggle with technical drawing count-
+ing, while our method achieves strong improvements over
+baselines. The gains also transfer to natural-image count-
+ing benchmarks. We hope CountDrawBench will support
+future research on visual counting and more reliable under-
+standing of technical drawings.
+LLM Usage Statement
+We use LLMs to polish our language in our paper.
+We
+use codex to remove bugs in data creation and training,
+and create necessary scripts for execution.
+Codex is
+also used to check available GPUs and submit train-
+ing tasks.
+We have carefully checked all things from
+LLMs.
+No data leakage,
+privacy issues and other
+issues happen.
+We do not use LLMs for other pur-
+poses. We confirm that we obey all rules for LLM Usage.
+References
+[1] Anthropic. Introducing claude opus 5. https://www.
+anthropic.com/news/claude-opus-5, 2026. Ac-
+cessed: 2026-11-10. 6
+[2] Shuai Bai, Yuxuan Cai, Ruizhe Chen, Keqin Chen, Xionghui
+Chen, Zesen Cheng, Lianghao Deng, Wei Ding, Chang Gao,
+Chunjiang Ge, et al.
+Qwen3-vl technical report.
+arXiv
+preprint arXiv:2511.21631, 2025. 6, 7, 8, 14
+[3] Long Cheng, Jiafei Duan, Yi Ru Wang, Haoquan Fang,
+Boyang Li, Yushan Huang, Elvis Wang, Ainaz Eftekhar, Ja-
+son Lee, Wentao Yuan, et al.
+Pointarena: Probing multi-
+modal grounding through language-guided pointing. arXiv
+preprint arXiv:2505.09990, 2025. 5
+[4] Matt Deitke, Christopher Clark, Sangho Lee, Rohun Tri-
+pathi, Yue Yang, Jae Sung Park, Mohammadreza Salehi,
+Niklas Muennighoff, Kyle Lo, Luca Soldaini, et al. Molmo
+and pixmo: Open weights and open data for state-of-the-
+art vision-language models. In 2025 IEEE/CVF Conference
+on Computer Vision and Pattern Recognition (CVPR), pages
+91–104. IEEE, 2025. 1, 2
+[5] Mathieu Delalandre, Ernest Valveny, Tony Pridmore, and
+Dimosthenis Karatzas. Generation of synthetic documents
+for performance evaluation of symbol recognition & spot-
+ting systems. International Journal on Document Analysis
+and Recognition (IJDAR), 13(3):187–207, 2010. 3
+[6] Zhiwen Fan, Lingjie Zhu, Honghua Li, Xiaohao Chen, Siyu
+Zhu, and Ping Tan. Floorplancad: A large-scale cad drawing
+dataset for panoptic symbol spotting.
+In 2021 IEEE/CVF
+International Conference on Computer Vision (ICCV), pages
+10108–10117. IEEE, 2021. 3, 11
+[7] Google.
+Introducing gemini 3.8 flash and 3.8 flash cy-
+ber.
+https://blog.google/innovation-and-
+ai/models-and-research/gemini-models/3-
+8-flash-and-3-8-flash-cyber/, 2026. Accessed:
+2026-11-10. 6, 7, 8, 14
+[8] Wenyi Hong, Wenmeng Yu, Xiaotao Gu, Guo Wang, Guob-
+ing Gan, Haomiao Tang, Jiale Cheng, Ji Qi, Junhui Ji, Li-
+hang Pan, et al. Glm-4.5 v and glm-4.1 v-thinking: Towards
+versatile multimodal reasoning with scalable reinforcement
+learning. arXiv preprint arXiv:2507.01006, 2025. 6, 8, 14
+[9] Xinhai Hou, Shaoyuan Xu, Manan Biyani, Moyan Li, Jia
+Liu, Todd C Hollon, and Bryan Wang. Codev: Code with
+images for faithful visual reasoning via tool-aware policy
+optimization. In Proceedings of the IEEE/CVF Conference
+on Computer Vision and Pattern Recognition, pages 21500–
+21510, 2026. 2
+[10] Meng-Ru Hsieh, Yen-Liang Lin, and Winston H Hsu. Drone-
+based object counting by spatially regularized regional pro-
+posal network. In 2017 IEEE International Conference on
+Computer Vision (ICCV), pages 4165–4173. IEEE, 2017. 8
+[11] Anirudh Iyengar Kaniyar Narayana Iyengar, Tampu Ravi
+Kumar, Gaurav Najpande, Manan Suri, Dinesh Manocha,
+Puneet Mathur, and Vivek Gupta. Dragon: A benchmark for
+evidence-grounded visual reasoning over diagrams. arXiv
+preprint arXiv:2604.25231, 2026. 2
+[12] Ahti Kalervo, Juha Ylioinas, Markus H¨aiki¨o, Antti Karhu,
+and Juho Kannala. Cubicasa5k: A dataset and an improved
+multi-task model for floorplan image analysis. In Scandina-
+vian Conference on Image Analysis, pages 28–40. Springer,
+2019. 3, 11
+[13] Aleksei Kondratenko, Mussie Birhane, Houssame E Hsain,
+and Guido Maciocci.
+Aecv-bench: Benchmarking multi-
+modal models on architectural and engineering drawings un-
+derstanding. arXiv preprint arXiv:2601.04819, 2026. 1, 2
+[14] Qian Kou, Xiaofeng Shi, Yulin Li, Xiaosong Qiu, Xinyang
+Wang, Hua Zhou, and Cao Dongxing. Mechvqa: Bench-
+marking and enhancing multimodal llms on comprehen-
+sive mechanical drawing understanding.
+arXiv preprint
+arXiv:2605.30794, 2026. 3, 11
+[15] Klaus Krippendorff.
+Computing krippendorff’s alpha-
+reliability. 2011. 15
+[16] Xin Lai, Zhuotao Tian, Yukang Chen, Yanwei Li, Yuhui
+Yuan, Shu Liu, and Jiaya Jia. Lisa: Reasoning segmentation
+via large language model. In 2024 IEEE/CVF Conference
+on Computer Vision and Pattern Recognition (CVPR), pages
+9579–9589. IEEE, 2024. 5
+[17] Junxian Li, Di Zhang, Xunzhi Wang, Zeying Hao, Jingdi Lei,
+Qian Tan, Cai Zhou, Wei Liu, Yaotian Yang, Xinrui Xiong,
+et al. Chemvlm: Exploring the power of multimodal large
+language models in chemistry area. In Proceedings of the
+AAAI Conference on Artificial Intelligence, pages 415–423,
+2025. 3, 11
+[18] Junxian Li, Ruixuan Yang, Tianao Zhang, Tiange Xu,
+Weisheng Dong, and Yulun Zhang. Fewer tokens, more self-
+9
+
+
+teaching: On-policy self-distillation for extreme visual token
+reduction. arXiv preprint arXiv:2609.32353, 2026. 2
+[19] Yuqi Liu, Tianyuan Qu, Zhisheng Zhong, Bohao Peng,
+Shu Liu, Bei Yu, and Jiaya Jia.
+Visionreasoner:
+Uni-
+fied reasoning-integrated visual perception via reinforcement
+learning. In International Conference on Learning Represen-
+tations, pages 94069–94086, 2026. 12
+[20] Zichen Liu, Changyu Chen, Wenjun Li, Penghui Qi, Tianyu
+Pang, Chao Du, Wee Sun Lee, and Min Lin. Understanding
+r1-zero-like training: A critical perspective. arXiv preprint
+arXiv:2503.20783, 2025. 5
+[21] Ziyu Liu, Zeyi Sun, Yuhang Zang, Xiaoyi Dong, Yuhang
+Cao, Haodong Duan, Dahua Lin, and Jiaqi Wang. Visual-
+rft: Visual reinforcement fine-tuning.
+In 2025 IEEE/CVF
+International Conference on Computer Vision (ICCV), pages
+2034–2044. IEEE, 2025. 2, 12
+[22] Roni Paiss, Ariel Ephrat, Omer Tov, Shiran Zada, Inbar
+Mosseri, Michal Irani, and Tali Dekel. Teaching clip to count
+to ten. In 2023 IEEE/CVF International Conference on Com-
+puter Vision (ICCV), pages 3147–3157. IEEE, 2023. 1, 2
+[23] Viresh Ranjan, Udbhav Sharma, Thu Nguyen, and Minh
+Hoai.
+Learning to count everything.
+In 2021 IEEE/CVF
+Conference on Computer Vision and Pattern Recognition
+(CVPR), pages 3393–3402. IEEE, 2021. 2, 8, 11
+[24] Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao
+Song, Xiao Bi, Haowei Zhang, Mingchuan Zhang, YK Li,
+Yang Wu, et al. Deepseekmath: Pushing the limits of math-
+ematical reasoning in open language models. arXiv preprint
+arXiv:2402.03300, 2024. 2, 5
+[25] Haozhan Shen, Peng Liu, Jingcheng Li, Chunxin Fang, Yibo
+Ma, Jiajia Liao, Qiaoli Shen, Zilun Zhang, Kangjia Zhao,
+Qianqian Zhang, et al.
+Vlm-r1: A stable and generaliz-
+able r1-style large vision-language model.
+arXiv preprint
+arXiv:2504.07615, 2025. 2
+[26] Haozhan Shen, Kangjia Zhao, Tiancheng Zhao, Ruochen
+Xu, Zilun Zhang, Mingwei Zhu, and Jianwei Yin. Zoom-
+eye: Enhancing multimodal llms with human-like zooming
+capabilities through tree-based image exploration. In Pro-
+ceedings of the 2025 Conference on Empirical Methods in
+Natural Language Processing, pages 6613–6629, 2025. 2,
+6, 8, 14
+[27] Vasil Shteriyanov, Rimma Dzhusupova, Jan Bosch, and He-
+lena Holmstr¨om Olsson.
+Blueprintsymvl: A discrimina-
+tive benchmark for vlm symbol recognition in engineering
+blueprints. Results in Engineering, page 108171, 2025. 1, 2
+[28] Aaditya Singh, Adam Fry, Adam Perelman, Adam Tart, Adi
+Ganesh, Ahmed El-Kishky, Aidan McLaughlin, Aiden Low,
+AJ Ostrow, Akhila Ananthram, et al. Openai gpt-5 system
+card. arXiv preprint arXiv:2601.03267, 2025. 6
+[29] Jayant Sravan Tamarapalli, Rynaa Grover, Nilay Pande, and
+Sahiti Yerramilli. Countqa: How well do mllms count in the
+wild? arXiv preprint arXiv:2508.06585, 2025. 1, 2
+[30] Haochen Wang, Xiangtai Li, Zilong Huang, Anran Wang,
+Jiacong Wang, Tao Zhang, Sule Bai, Zijian Kang, Jiashi
+Feng, Zhuochen Wang, et al. Traceable evidence enhanced
+visual grounded reasoning: Evaluation and method. In In-
+ternational Conference on Learning Representations, pages
+148769–148794, 2026. 2
+[31] Weiyun Wang, Zhangwei Gao, Lixin Gu, Hengjun Pu, Long
+Cui, Xingguang Wei, Zhaoyang Liu, Linglin Jing, Shenglong
+Ye, Jie Shao, et al.
+Internvl3. 5: Advancing open-source
+multimodal models in versatility, reasoning, and efficiency.
+arXiv preprint arXiv:2508.18265, 2025. 6, 8, 14
+[32] Anyi Xu, B Li, Bangcai Lin, Bing Xue, BingCheng Xian,
+Bingzheng Xu, Bochao Wu, Bowei Zhang, Boyi Deng, CC
+Yu, et al. Deepseek-v4. 1-flash: Pushing the limits of kv
+cache compression. arXiv preprint arXiv:2609.19969, 2026.
+2, 6, 7, 8, 14
+[33] En Yu, Kangheng Lin, Liang Zhao, Yana Wei, Yuang Peng,
+Haoran Wei, Jianjian Sun, Chunrui Han, Zheng Ge, Xiangyu
+Zhang, et al. Perception-r1: Pioneering perception policy
+with reinforcement learning. Advances in Neural Informa-
+tion Processing Systems, 38:94827–94853, 2025. 12
+[34] Qianhao Yuan, Jie Lou, Xing Yu, Hongyu Lin, Le Sun, Xian-
+pei Han, and Yaojie Lu. Vision-opd: Learning to see fine de-
+tails for multimodal llms via on-policy self-distillation. arXiv
+preprint arXiv:2605.18740, 2026. 2, 6, 7, 8, 14
+[35] Ziwei Zheng, Minghao Yang, Jack Hong, Chenxiao Zhao,
+Guohai Xu, Le Yang, and Chao Shen. Deepeyes: Incentiviz-
+ing” thinking with images” via reinforcement learning. In In-
+ternational Conference on Learning Representations, pages
+126775–126798, 2026. 2, 6, 8, 14
+10
+
+
+Counting Symbols on Technical Drawings: A Benchmark and Verified Rewards
+for MLLMs
+Supplementary Material
+A. Details of the Five Data Sources
+We construct CountDrawBench from five data sources, cov-
+ering architectural floor plans, electrical schematics, me-
+chanical drawings, and molecular structures. Each source
+provides different types of technical drawings and reference
+annotations. We briefly introduce them below.
+SESYD SESYD [23] is a synthetic document dataset devel-
+oped for evaluating symbol recognition and spotting sys-
+tems.
+It includes floor plans and electrical circuit dia-
+grams containing multiple symbol categories with different
+shapes and arrangements. The dataset provides instance-
+level annotations, including symbol categories and spatial
+locations. We use its floor plan and circuit diagram col-
+lections to construct two subsets, SESYD FloorPlans and
+SESYD Circular, with counting questions derived from the
+annotated symbol instances.
+FloorPlanCAD. FloorPlanCAD [6] is a large-scale CAD
+drawing dataset designed for panoptic symbol spotting in
+architectural drawings.
+It contains floor plans with de-
+tailed annotations of architectural components, including
+their categories and bounding boxes. These drawings often
+contain repeated symbols distributed across different rooms
+and structural regions. We select annotated symbol cate-
+gories and use their instance counts to construct the Floor-
+CAD subset.
+CubiCasa5K. CubiCasa5K [12] is a floor plan dataset con-
+taining thousands of architectural layouts with annotations
+of rooms and building elements. Its annotations provide in-
+formation about different room types and architectural com-
+ponents, including doors. We use the door-related anno-
+tations to construct counting questions involving different
+door categories, such as bedroom doors and kitchen doors.
+The resulting subset is referred to as Door.
+ChemOCR. We use molecular structure images and
+their
+corresponding
+reference
+structures
+from
+the
+ChemOCR [17] data. These images represent molecules
+through chemical drawing conventions,
+where atoms
+and bonds are expressed using element labels, lines, and
+implicit structural representations. We parse the reference
+molecular structures using RDKit and extract counts for
+eight atom types, rings, aromatic rings, and double bonds.
+The resulting questions cover both explicitly labeled atoms
+and atoms implied by skeletal notation.
+MechVQA. MechVQA [14] is a benchmark for multi-
+modal understanding of mechanical engineering drawings.
+Its images contain engineering components, geometric fea-
+tures, dimensions, and multiple views of mechanical parts.
+We collect the counting questions provided by MechVQA
+and extend the annotations with additional object-counting
+questions.
+B. Counting Prompts
+Training examples with reference boxes use the localization
+prompt. The rest use direct count. The zoom reward counts
+each tile of a non-overlapping 2 × 2 grid.
+Direct count. Return only the final integer as \boxed{N}.
+Count and localize. Return <bboxes>
+[[x1,y1,x2,y2],...]</bboxes> followed by
+\boxed{N}. Use one tight box per counted instance and integer
+coordinates from 0 to 1000 relative to the full image. For zero
+instances, return an empty list. Give the answer directly.
+Tile count. Count [target] in this image tile only. Do not count
+unrecognizable fragments. Return only the integer count as
+\boxed{N}. Do not output bounding boxes or explanations.
+Prompt variants
+Point then count. [Question] Mark each target with one center
+point, then count the points. Use integer coordinates from 0 to
+1000 relative to the full image. Return {"points":
+[[x,y],...], "count":
+N}. For zero targets, use []
+and 0.
+One-shot count. [Training image and question] Answer:
+\boxed{K}.
+[Test image and question] Return only the final integer as
+\boxed{N}.
+C. More Statistics of Our Benchmark
+Table 6 further shows some statistics of our CountDraw-
+Bench. We include metrics about both the textual query-
+answer pairs and the images.
+D. Benchmark Difficulty
+Figure 6 further demonstrates the difficulties of our bench-
+mark. We can discover that, as the target size dicreases and
+instance density increases, performances of both Qwen3.5-
+9B and GLM-4.6V-Flash drop very fast to a low score next
+to zero. Other MLLMs see a similar trend. Our benchmark
+therefore reveals a common weakness across (especially
+open-source) MLLMs. They may understand the technical
+drawings not so well and do the wrong counting.
+E. Reward Ablation and RL-based Baselines
+Further ablation on the reward. We train Qwen3.5-9B
+on COUNTDRAW-7K for 125 GRPO updates with 56 ques-
+11
+
+
+≤0.40
+0.40–0.63
+0.63–1.03
+>1.03
+Target size (% of image area)
+0
+25
+50
+Count accuracy (%)
+Qwen3.5-9B
+GLM-4.6V-Flash
+≤0.33
+0.33–0.69
+0.69–1.32
+>1.32
+Instance density (instances / MP)
+0
+25
+50
+Count accuracy (%)
+Qwen3.5-9B
+GLM-4.6V-Flash
+Figure 6. Exact count accuracy of Qwen3.5-9B and GLM-4.6V-Flash on all 722 bbox-annotated questions, grouped by target size and
+instance density. Target size is the mean instance-box area relative to image area; density is the number of queried instances per original-
+image megapixel. Bins use GT quartiles. Error bars show 95% image-cluster bootstrap intervals; invalid count outputs are scored as
+incorrect.
+Statistic
+Value
+Questions
+1,574
+Distinct images
+707
+Mean queries per image
+2.23
+Mean resolution (px)
+2155.4 × 1629.5
+Min. resolution (px)
+363 × 162
+Max. resolution (px)
+6623 × 4678
+Mean image area (MP)
+4.89
+Mean query length (tokens)
+30.03
+Min. query length (tokens)
+15
+Max. query length (tokens)
+66
+Mean GT count
+4.66
+GT count, min–max
+0–76
+Questions with GT count > 5
+522
+Questions with GT boxes
+722
+GT box annotations
+3,337
+Mean boxes per bbox query
+4.62
+Table 6. Statistics of CountDrawBench. Image sizes use distinct
+original images; minimum and maximum are selected by pixel
+area. Query lengths use the Qwen3.5-9B tokenizer on raw user
+text without special tokens. Box statistics use only bbox-annotated
+questions.
+tions per update and eight rollouts per question. The count-
+only variant uses Rcnt alone. The test split (1,574 ques-
+tions) and metrics follow Table 2. The ablation results are
+in Table 7. Count-only training causes a 5.2 point degrade.
+Together with Table 4 in the main text, we can see that full
+Table 7. Count-reward ablation on CountDrawBench.
+Method
+Overall (%) ↑
+MAE ↓
+CountDraw
+54.3
+2.80
+Count only
+49.1
+3.09
+Code-Verified RL training gains the most.
+Perception RL baselines. We further choose some RL-
+based baselines to support the effectiveness of CountDraw.
+Visual-RFT [21] baseline awards one point each for an ex-
+act count and valid format. Perception-R1 [33] matches
+centers Euclidean distance and weights the score by the ra-
+tio of the smaller to the larger count. VisionReasoner [19]
+tests box IoU (> 0.5), box L1 error (< 10 pixels), and cen-
+ter L1 error (< 30 pixels) for each matched pair. It divides
+the number of satisfied criteria by the larger count and adds
+the format reward.
+Detailed results are in Table 8.
+We discover that
+CountDraw-9B achieves the best accuracy compared with
+all RL-based methods, and this is the most important met-
+ric.
+It also suggests that all RL-based methods achieve
+lower MAE on our benchmark, and CountDraw achieves
+the second best. Reinforcement Learning approaches could
+be promising in solving these fine-grained counting tasks.
+F. Localization Given a Correct Count
+Table 9 further examines whether models identify the cor-
+rect instances when their predicted counts are correct. We
+observe that accurate counting does not always indicate ac-
+12
+
+
+Table 8. Perception RL results on CountDrawBench.
+Method
+Number Overall (%) ↑MAE ↓
+Visual-RFT
+1,574
+45.7
+2.95
+Perception-R1
+1,574
+50.0
+2.61
+VisionReasoner
+1,574
+49.1
+2.84
+CountDraw
+1,574
+54.3
+2.80
+curate localization. For example, CountDraw and Gemini-
+3.8-Flash correctly answer a similar number of questions,
+but their localization results differ substantially. CountDraw
+achieves the highest matched IoU of 65.25, with only 24.7%
+of its correct-count predictions having low IoU, compared
+with 45.6% for Gemini.
+These results show that Code-
+Verified RL helps the model identify the correct target in-
+stances, even when counting accuracy alone shows little dif-
+ference.
+G. Grounded Counting Examples
+Figure 7 and Figure 8 show some cases with ground truth.
+On these cases, our CountDraw-9B can provide the correct
+counting answer that other MLLMs fail to.
+(a) Tables in a floor plan
+Table with
+chairs
+Square table
+symbol
+Question. Count every table in this figure.
+Reference count. 8
+Model
+Final count Matched Extra Outcome
+Qwen3-VL-8B-Instruct
+3
+3/8
+0 Incorrect
+Vision-OPD-9B
+3
+3/8
+0 Incorrect
+CountDraw
+8
+8/8
+0 Correct
+(b) NPN transistors in a circuit
+NPN
+PNP
+Question. Please enumerate all NPN transistors in this image and
+report the count.
+Reference count. 4
+Model
+Final count Matched Extra Outcome
+Gemini-3.8-Flash
+6
+4/4
+2 Incorrect
+DeepSeek-V4.1-Flash
+6
+0/4
+0 Incorrect
+CountDraw
+4
+4/4
+0 Correct
+CountDraw prediction
+Reference annotation
+(c) Views of a plunger pump
+Cover view
+Section B–B
+Question. How many views does this drawing contain?
+Reference count. 5
+Model
+Final count Matched Extra Outcome
+Vision-OPD-9B
+4
+0/5
+0 Incorrect
+InternVL3.5-8B-HF
+4
+0/5
+1 Incorrect
+CountDraw
+5
+5/5
+0 Correct
+13
+
+
+Table 9. Localization on questions with correct counts. mIoU is the mean matched IoU over all questions with correct “final” count
+answers. Low IoU denotes a matched IoU below 0.5.
+Model
+Exact
+counts ↑
+mIoU ↑
+(×100)
+Correct counts
+but low IoU ↓
+CountDraw
+283
+65.25
+70/283 (24.7%)
+Gemini-3.8-Flash [7]
+296
+49.71
+135/296 (45.6%)
+DeepSeek-V4.1-Flash [32]
+217
+15.88
+178/217 (82.0%)
+Qwen3-VL-8B-Instruct [2]
+140
+54.39
+58/140 (41.4%)
+Qwen3.5-9B [2]
+203
+23.73
+154/203 (75.9%)
+InternVL3.5-8B-HF [31]
+117
+23.83
+87/117 (74.4%)
+GLM-4.6V-Flash [8]
+164
+0.00
+164/164 (100.0%)
+Qwen3-VL + ZoomEye [26]
+165
+22.59
+132/165 (80.0%)
+DeepEyes-7B [35]
+160
+0.00
+160/160 (100.0%)
+Vision-OPD-9B [34]
+181
+22.10
+144/181 (79.6%)
+(d) Aromatic rings in a molecule
+Five-membered ring
+Six-membered ring
+Question. Please enumerate all aromatic rings in this molecule
+and report the count.
+Reference count. 2
+Model
+Final count Matched Extra Outcome
+InternVL3.5-8B-HF
+1
+0/2
+1 Incorrect
+Qwen3-VL + ZoomEye
+2
+0/2
+2 Box error
+CountDraw
+2
+2/2
+0 Correct
+(e) Wardrobes in a CAD drawing
+Wardrobe
+Adjacent door swings
+Question. Please enumerate all wardrobes in this image and
+report the count.
+Reference count. 3
+Model
+Final count Matched Extra Outcome
+Gemini-3.8-Flash
+0
+0/3
+0 Incorrect
+DeepSeek-V4.1-Flash
+5
+3/3
+2 Incorrect
+CountDraw
+3
+3/3
+0 Correct
+14
+
+
+(f) Diodes in a circuit
+Four-diode bridge
+Isolated diode
+Question. Report the exact count of diode symbols in this image.
+Reference count. 5
+Model
+Final count Matched Extra Outcome
+Qwen3-VL-8B-Instruct
+7
+3/5
+4 Incorrect
+InternVL3.5-8B-HF
+3
+0/5
+3 Incorrect
+CountDraw
+5
+5/5
+0 Correct
+CountDraw prediction
+Reference annotation
+H. Annotation Agreement
+Our human-annotated subset of Mech in CountDrawBench
+include 502 data samples. 1242 Mech samples are in the
+training set.
+Our four annotators are all graduated stu-
+dents, and this annotation (only the numbers of instances
+are needed) is easy for them.
+They do all the annota-
+tions individually. The full-agreement rate of this annota-
+tion is 90.7% and Krippendorff’s α [15] (a metric measur-
+ing multi-people agreement) is 0.895. All metrics suggest
+strong agreement of the annotation.
+I. Ethical Consideration
+CountDrawBench is constructed from data sources of tech-
+nical drawings, including floor plans, circuit diagrams, me-
+chanical drawings, and molecular structures. The bench-
+mark focuses on object counting and does not involve per-
+sonal or sensitive information. We use human annotators
+to verify counting labels in mechanical drawings. While
+Code-Verified RL improves counting and localization per-
+formance, the model may still make mistakes. Its predic-
+tions should be checked by human experts when used in en-
+gineering or other applications where counting errors may
+have serious consequences.
+15
